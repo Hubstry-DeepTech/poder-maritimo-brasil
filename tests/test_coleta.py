@@ -1,89 +1,357 @@
-"""Testes offline: rodam sem rede e sem nuvem, antes de cada coleta."""
+"""Testes de regressão offline (sem rede e sem nuvem).
+
+Cada teste cita o achado da auditoria que cobre (ver docs/rastreabilidade.md).
+"""
 import gzip
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "coleta"))
+import pytest
+import yaml
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "coleta"))
 
 import antaq  # noqa: E402
 import comum  # noqa: E402
+import crisher_souva  # noqa: E402
+import executar  # noqa: E402
 import unctad  # noqa: E402
 import wdi  # noqa: E402
+from comum import FALHA, IGNORADA, PARCIAL, SUCESSO, Cobertura, Resultado  # noqa: E402
+
+CFG = yaml.safe_load(open(RAIZ / "config.yaml", encoding="utf-8"))
+SQL = {p.name: p.read_text(encoding="utf-8") for p in (RAIZ / "sql").glob("*.sql")}
 
 
-def test_nome_coluna():
-    assert comum.nome_coluna("Tipo Navegação") == "tipo_navegacao"
-    assert comum.nome_coluna("VLPesoCargaBruta") == "vlpesocargabruta"
-    assert comum.nome_coluna("2023 (DWT)") == "c_2023_dwt"
-    assert comum.colunas_unicas(["Ano", "ano", "ANO"]) == ["ano", "ano_1", "ano_2"]
+# ------------------------------------------------ ENG-01: falso sucesso
+
+def test_eng01_falha_de_uma_fonte_faz_a_execucao_falhar():
+    rs = [Resultado("wdi", SUCESSO), Resultado("antaq", FALHA)]
+    assert executar.codigo_saida(rs, [], falhar_em_parcial=False) == 1
 
 
-def test_registros_wdi():
-    pagina = [{"page": 1}, [
-        {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"},
-         "date": "2020", "value": 12.5},
-        {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"},
-         "date": "2019", "value": None},
-    ]]
-    linhas = list(wdi.registros_wdi(pagina, "X.Y", "teste"))
-    assert linhas == [{"pais_iso3": "BRA", "pais": "Brazil", "indicador": "X.Y",
-                       "nome_indicador": "teste", "ano": 2020, "valor": 12.5}]
-    assert list(wdi.registros_wdi([{"message": "erro"}], "X", "x")) == []
+def test_eng01_parcial_avisa_e_so_falha_se_configurado():
+    rs = [Resultado("wdi", SUCESSO), Resultado("unctad", PARCIAL)]
+    assert executar.codigo_saida(rs, [], falhar_em_parcial=False) == 0
+    assert executar.codigo_saida(rs, [], falhar_em_parcial=True) == 1
 
 
-def test_links_arquivos():
-    html = '<a href="../txt/2023Carga.zip">c</a><a href="../txt/2023Atracacao.zip">a</a>' \
-           '<a href="../txt/2023TemposAtracacao.zip">t</a>' \
-           "<a href='https://x.gov.br/ea/txt/2010Carga.zip'>c</a>"
+def test_eng01_fonte_ignorada_nao_derruba_execucao():
+    rs = [Resultado("wdi", SUCESSO), Resultado("antaq", IGNORADA, ["bloqueada"])]
+    assert executar.codigo_saida(rs, [], falhar_em_parcial=True) == 0
+
+
+def test_eng01_estado_por_contagem():
+    assert comum.estado_por_contagem(11, 11) == SUCESSO
+    assert comum.estado_por_contagem(5, 11) == PARCIAL
+    assert comum.estado_por_contagem(0, 11) == FALHA
+    assert comum.estado_por_contagem(0, 0) == FALHA
+
+
+def test_eng01_rebaixar_nunca_melhora_o_estado():
+    r = Resultado("x", FALHA)
+    r.rebaixar(SUCESSO, "tentativa de promover")
+    assert r.estado == FALHA
+
+
+# ------------------------------------------------ ENG-02: views que falham
+
+class _BQFalso:
+    """Cliente BigQuery falso: falha nas consultas que contêm `quebra`; COUNT devolve n."""
+    def __init__(self, n=5, quebra="v_quebrada"):
+        self.n, self.quebra, self.consultas = n, quebra, []
+
+    def query(self, sql):
+        self.consultas.append(sql)
+        if self.quebra and self.quebra in sql and "CREATE" in sql:
+            raise RuntimeError("erro de SQL simulado")
+        bq = self
+
+        class _Job:
+            def result(self_inner):
+                return [{"n": bq.n, 0: 0}]
+        return _Job()
+
+
+@pytest.fixture
+def sql_temporario(tmp_path, monkeypatch):
+    (tmp_path / "sql").mkdir()
+    monkeypatch.setattr(executar, "RAIZ", tmp_path)
+    monkeypatch.setattr(comum, "modo_local", lambda: False)
+    monkeypatch.setattr(executar, "modo_local", lambda: False)
+    return tmp_path / "sql"
+
+
+def test_eng02_view_obrigatoria_que_falha_bloqueia(sql_temporario, monkeypatch):
+    (sql_temporario / "01_ok.sql").write_text(
+        "-- requer: wdi\nCREATE OR REPLACE VIEW `${projeto}.${dataset}.v_ok` AS SELECT 1", encoding="utf-8")
+    (sql_temporario / "02_ruim.sql").write_text(
+        "-- requer: wdi\nCREATE OR REPLACE VIEW `${projeto}.${dataset}.v_quebrada` AS SELECT x", encoding="utf-8")
+    monkeypatch.setattr(comum, "_bq", lambda cfg: _BQFalso())
+    problemas = executar.aplicar_views(CFG, comum.Manifesto())
+    assert problemas == ["view 02_ruim.sql falhou"]
+
+
+def test_eng02_view_vazia_bloqueia(sql_temporario, monkeypatch):
+    (sql_temporario / "01_vazia.sql").write_text(
+        "-- requer: wdi\nCREATE OR REPLACE VIEW `${projeto}.${dataset}.v_vazia` AS SELECT 1", encoding="utf-8")
+    monkeypatch.setattr(comum, "_bq", lambda cfg: _BQFalso(n=0))
+    assert executar.aplicar_views(CFG, comum.Manifesto()) == ["view 01_vazia.sql vazia"]
+
+
+def test_eng02_view_de_fonte_inativa_e_ignorada(sql_temporario, monkeypatch):
+    (sql_temporario / "03_antaq.sql").write_text(
+        "-- requer: antaq\nCREATE OR REPLACE VIEW `${projeto}.${dataset}.v_quebrada` AS SELECT x", encoding="utf-8")
+    bq = _BQFalso()
+    monkeypatch.setattr(comum, "_bq", lambda cfg: bq)
+    m = comum.Manifesto()
+    assert executar.aplicar_views(CFG, m) == []
+    assert bq.consultas == []
+    assert m.itens[-1]["estado"] == IGNORADA
+
+
+def test_eng02_cabecalho_das_views():
+    assert executar.ler_cabecalho_view("-- requer: wdi, unctad\n-- obrigatoria: nao\n") == (["wdi", "unctad"], False)
+    assert executar.ler_cabecalho_view("-- requer:\nSELECT 1") == ([], True)
+
+
+# ------------------------------------------------ ENG-03: proteção contra cargas incompletas
+
+def test_eng03_tabela_nova_e_promovida():
+    assert comum.decidir_promocao(Cobertura(10, {2020}), None)[0] is True
+
+
+def test_eng03_carga_que_perde_anos_nao_substitui():
+    ok, motivo = comum.decidir_promocao(Cobertura(500, {2020, 2021}), Cobertura(800, set(range(2010, 2022))))
+    assert ok is False and "perderia anos" in motivo
+
+
+def test_eng03_carga_menor_nao_substitui():
+    ok, _ = comum.decidir_promocao(Cobertura(50, {2020}), Cobertura(100, {2020}))
+    assert ok is False
+
+
+def test_eng03_carga_vazia_nao_substitui():
+    assert comum.decidir_promocao(Cobertura(0, set()), None)[0] is False
+
+
+def test_eng03_carga_igual_ou_maior_substitui():
+    assert comum.decidir_promocao(Cobertura(120, {2020, 2021}), Cobertura(100, {2020}))[0] is True
+
+
+# ------------------------------------------------ ENG-04: caminhos imutáveis por execução
+
+def test_eng04_caminho_no_bucket_inclui_run_id():
+    assert comum.caminho_bucket("bruto/wdi", "x.json") == f"bruto/wdi/{comum.RUN_ID}/x.json"
+
+
+def test_eng04_envio_proibe_sobrescrita():
+    fonte = (RAIZ / "coleta" / "comum.py").read_text(encoding="utf-8")
+    assert "if_generation_match=0" in fonte
+
+
+# ------------------------------------------------ ENG-05: preservação dos brutos
+
+def test_eng05_wdi_envia_json_original_ao_bucket(tmp_path, monkeypatch):
+    enviados = []
+    resposta = [{"page": 1, "pages": 1}, [
+        {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"}, "date": "2020", "value": 1.0}]]
+
+    def baixar_falso(url, destino, **kw):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps(resposta))
+        return destino
+
+    monkeypatch.setattr(wdi, "TMP", tmp_path)
+    monkeypatch.setattr(wdi, "baixar", baixar_falso)
+    monkeypatch.setattr(wdi, "enviar_bucket", lambda cfg, a, p: enviados.append(p) or f"gs://b/{p}/{a.name}")
+    monkeypatch.setattr(wdi, "carregar_protegido", lambda *a, **k: (True, "ok", None))
+    cfg = {**CFG, "fontes": {**CFG["fontes"], "wdi": {"indicadores": {"X.Y": "teste"}}}}
+    r = wdi.coletar(cfg, comum.Manifesto())
+    assert r.estado == SUCESSO
+    assert enviados[0] == "bruto/wdi" and "tratado/wdi" in enviados
+
+
+# ------------------------------------------------ ENG-06 e Gemini: ANTAQ por ano, CSV correto
+
+def _zip_antaq(caminho: Path, conteudo: bytes):
+    with zipfile.ZipFile(caminho, "w") as f:
+        f.writestr("2023Carga.txt", conteudo)
+
+
+def test_eng06_view_curinga_junta_os_anos():
+    sql = antaq.view_curinga(CFG, "antaq_carga")
+    assert "antaq_carga_*" in sql and "_TABLE_SUFFIX" in sql
+
+
+def test_gemini_csv_com_ponto_e_virgula_entre_aspas(tmp_path):
+    z = tmp_path / "2023Carga.zip"
+    _zip_antaq(z, 'IDCarga;Tipo Navegação;Obs\r\n1;Cabotagem;"texto; com separador"\r\n'.encode("utf-8"))
+    cols, n, _ = antaq.reescrever(z, 2023, tmp_path / "o.csv.gz")
+    assert cols == ["idcarga", "tipo_navegacao", "obs", "ano"] and n == 1
+    linhas = gzip.open(tmp_path / "o.csv.gz", "rt", encoding="utf-8").read().splitlines()
+    assert linhas[1] == '1;Cabotagem;"texto; com separador";2023'
+
+
+def test_eng08_antaq_em_cp1252_nao_perde_acentos(tmp_path):
+    z = tmp_path / "2023Carga.zip"
+    _zip_antaq(z, "IDCarga;Navegação\r\n1;Cabotagem Ção\r\n".encode("cp1252"))
+    cols, _, cod = antaq.reescrever(z, 2023, tmp_path / "o.csv.gz")
+    assert cod == "cp1252" and cols[1] == "navegacao"
+    assert "Ção" in gzip.open(tmp_path / "o.csv.gz", "rt", encoding="utf-8").read()
+
+
+def test_gemini_modo_local_preserva_arquivos(tmp_path, monkeypatch):
+    arq = tmp_path / "x.csv.gz"
+    arq.write_text("a")
+    monkeypatch.setenv("MODO_LOCAL", "1")
+    comum.limpar(arq)
+    assert arq.exists()
+    monkeypatch.delenv("MODO_LOCAL")
+    comum.limpar(arq)
+    assert not arq.exists()
+
+
+def test_antaq_links_por_tipo():
+    html = ('<a href="../txt/2023Carga.zip">c</a><a href="../txt/2023Atracacao.zip">a</a>'
+            '<a href="../txt/2023TemposAtracacao.zip">t</a>')
     base = "https://web3.antaq.gov.br/ea/sense/download.html"
-    assert antaq.links_arquivos(html, base, "Carga") == {
-        2023: "https://web3.antaq.gov.br/ea/txt/2023Carga.zip",
-        2010: "https://x.gov.br/ea/txt/2010Carga.zip"}
-    # "Atracacao" não pode capturar "TemposAtracacao", e vice-versa
-    assert antaq.links_arquivos(html, base, "Atracacao") == {
-        2023: "https://web3.antaq.gov.br/ea/txt/2023Atracacao.zip"}
+    assert antaq.links_arquivos(html, base, "Atracacao") == {2023: "https://web3.antaq.gov.br/ea/txt/2023Atracacao.zip"}
     assert antaq.links_arquivos(html, base, "TemposAtracacao") == {
         2023: "https://web3.antaq.gov.br/ea/txt/2023TemposAtracacao.zip"}
-    assert "antaq_" + comum.nome_coluna("Carga") == "antaq_carga"
 
 
-def test_reescrever_antaq(tmp_path):
-    z = tmp_path / "2023Carga.zip"
-    with zipfile.ZipFile(z, "w") as f:
-        f.writestr("2023Carga.txt", "﻿IDCarga;Tipo Navegação;VLPesoCargaBruta\r\n1;Cabotagem;10,5\r\n\r\n")
-    saida = tmp_path / "out.csv.gz"
-    cols = antaq.reescrever(z, 2023, saida)
-    assert cols == ["idcarga", "tipo_navegacao", "vlpesocargabruta", "ano"]
-    linhas = gzip.open(saida, "rt", encoding="utf-8").read().splitlines()
-    assert linhas == ["idcarga;tipo_navegacao;vlpesocargabruta;ano", "1;Cabotagem;10,5;2023"]
+def test_antaq_pagina_inacessivel_vira_falha_registrada(monkeypatch):
+    def erro(*a, **k):
+        raise ConnectionError("NameResolutionError")
+    monkeypatch.setattr(antaq.requests, "get", erro)
+    m = comum.Manifesto()
+    r = antaq.coletar(CFG, m)
+    assert r.estado == FALHA and m.itens[0]["estado"] == FALHA
 
 
-def test_normalizar_csv(tmp_path):
-    origem = tmp_path / "a.csv"
-    origem.write_text('﻿Economy,"Ship type",Year\nBrazil,"Oil, tankers",2020\n', encoding="utf-8")
-    saida = tmp_path / "a.csv.gz"
-    assert unctad.normalizar_csv(origem, saida) == ["economy", "ship_type", "year"]
-    assert '"Oil, tankers"' in gzip.open(saida, "rt", encoding="utf-8").read()
+# ------------------------------------------------ ENG-07: manifesto rastreável
 
-
-def test_manifesto(tmp_path, monkeypatch):
-    monkeypatch.setattr(comum, "TMP", tmp_path)
+def test_eng07_manifesto_tem_campos_de_proveniencia(tmp_path):
     arq = tmp_path / "x.bin"
     arq.write_bytes(b"abc")
     m = comum.Manifesto()
-    m.registrar("teste", "https://exemplo", arq, "CC0")
-    m.falha("teste", "https://exemplo/2", "404")
-    linhas = [json.loads(x) for x in m.salvar().read_text().splitlines()]
+    m.registrar("t", "https://exemplo", arq, "CC0", uri_bruto="gs://b/x", linhas=3,
+                cobertura_ini=2000, cobertura_fim=2001, codificacao="utf-8")
+    m.falha("t", "https://exemplo/2", "404")
+    linhas = [json.loads(x) for x in m.salvar(tmp_path / "m.jsonl").read_text().splitlines()]
+    for campo in ["run_id", "git_commit", "estado", "uri_bruto", "linhas", "cobertura_ini", "cobertura_fim"]:
+        assert campo in linhas[0]
     assert linhas[0]["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert linhas[0]["bytes"] == "3"
-    assert linhas[1]["sha256"] is None and linhas[1]["obs"].startswith("FALHA")
-    assert set(linhas[0]) == set(comum.Manifesto.CAMPOS)
+    assert linhas[1]["estado"] == FALHA and linhas[1]["sha256"] is None
 
 
-def test_sql_placeholders():
-    raiz = Path(__file__).resolve().parent.parent / "sql"
-    for arq in raiz.glob("*.sql"):
-        texto = arq.read_text(encoding="utf-8")
-        assert "${projeto}.${dataset}" in texto, arq.name
+# ------------------------------------------------ ENG-08 e ENG-09
+
+def test_eng08_detecta_codificacao(tmp_path):
+    a, b = tmp_path / "a.txt", tmp_path / "b.txt"
+    a.write_text("navegação", encoding="utf-8")
+    b.write_bytes("navegação".encode("cp1252"))
+    assert comum.detectar_codificacao(a) == "utf-8-sig"
+    assert comum.detectar_codificacao(b) == "cp1252"
+
+
+def test_eng09_nomes_de_coluna_sem_colisao():
+    nomes = comum.colunas_unicas(["Porto", "Porto", "Porto_1", "Tipo Navegação"])
+    assert len(set(nomes)) == len(nomes)
+    assert nomes[0] == "porto" and nomes[3] == "tipo_navegacao"
+
+
+# ------------------------------------------------ Crisher & Souva (.dta)
+
+def test_crisher_dta_convertido_com_ausente_como_vazio(tmp_path):
+    pd = pytest.importorskip("pandas")
+    origem = tmp_path / "naval.dta"
+    pd.DataFrame({"ccode": [140, 2], "year": [1900, 1900], "tonnage": [1000.5, float("nan")]}).to_stata(
+        origem, write_index=False)
+    cols, n, cod = crisher_souva.converter(origem, tmp_path / "naval.csv.gz")
+    assert cols == ["ccode", "year", "tonnage"] and n == 2 and cod == "stata"
+    linhas = gzip.open(tmp_path / "naval.csv.gz", "rt", encoding="utf-8").read().splitlines()
+    assert linhas[2].split(",")[2] == ""  # ausente vira vazio (NULL), não zero
+
+
+# ------------------------------------------------ WDI
+
+def test_wdi_resposta_paginada_e_rejeitada():
+    with pytest.raises(ValueError, match="paginada"):
+        wdi.validar_pagina([{"page": 1, "pages": 2}, []])
+
+
+def test_wdi_resposta_de_erro_e_rejeitada():
+    with pytest.raises(ValueError):
+        wdi.validar_pagina([{"message": "erro"}])
+
+
+def test_wdi_valores_ausentes_nao_viram_zero():
+    pagina = [{"pages": 1}, [
+        {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"}, "date": "2020", "value": None}]]
+    assert list(wdi.registros_wdi(pagina, "X", "x")) == []
+
+
+def test_unctad_normalizar_csv(tmp_path):
+    origem = tmp_path / "a.csv"
+    origem.write_text('﻿Economy,"Ship type",Year\nBrazil,"Oil, tankers",2020\n', encoding="utf-8")
+    cols, n, cod = unctad.normalizar_csv(origem, tmp_path / "a.csv.gz")
+    assert cols == ["economy", "ship_type", "year"] and n == 1 and cod == "utf-8-sig"
+
+
+# ------------------------------------------------ SQL e configuração
+
+def test_sql_usa_placeholders_e_declara_dependencias():
+    for nome, texto in SQL.items():
+        assert "${projeto}.${dataset}" in texto, nome
+        assert re.search(r"^--\s*requer:", texto, flags=re.M), nome
+
+
+def test_sci02_gasto_militar_nao_e_fracao_naval():
+    assert "fração naval" not in SQL["02_elementos_mahan.sql"]
+
+
+def test_sci01_elementos_de_mahan_so_os_seis_classicos():
+    validos = {"I. Posição geográfica", "II. Conformação física", "III. Extensão do território",
+               "IV. Número da população", "V. Caráter do povo", "VI. Caráter do governo"}
+    usados = set(re.findall(r"'((?:I|II|III|IV|V|VI)\. [^']+)'", SQL["02_elementos_mahan.sql"]))
+    assert usados and usados <= validos
+    cobertos = set(re.findall(r"'((?:I|II|III|IV|V|VI)\. [^']+)'", SQL["02b_mahan_cobertura.sql"]))
+    assert cobertos == validos
+
+
+def test_todos_os_indicadores_do_config_estao_classificados():
+    nomes = set(CFG["fontes"]["wdi"]["indicadores"].values())
+    for n in nomes:
+        assert f"'{n}'" in SQL["02_elementos_mahan.sql"], n
+
+
+def test_cabotagem_sem_dupla_contagem_na_medida_de_transporte():
+    s = SQL["03_brasil_navegacao.sql"]
+    assert "'transporte'" in s and "EMBARC" in s and "LONGO CURSO" in s
+
+
+def test_unctad_total_identificado_e_ausencia_nula():
+    s = SQL["05_frota_bandeira.sql"]
+    assert "shiptype = '0' AS total_frota" in s and "NULLIF(TRIM(" in s
+
+
+def test_antaq_bloqueio_registrado_no_config():
+    a = CFG["fontes"]["antaq"]
+    assert a["ativo"] is False and "DNS" in a["bloqueio"]
+
+
+# ------------------------------------------------ Validação das views em tabelas temporárias
+
+def test_validar_sql_encadeia_views_em_tabelas_temporarias():
+    import validar_sql
+    script, definidas, ignoradas = validar_sql.montar_script(CFG)
+    assert "CREATE OR REPLACE VIEW" not in script and "CREATE TEMP TABLE dim_paises" in script
+    assert definidas.index("dim_paises") < definidas.index("v_frota_bandeira") < definidas.index("v_bandeira_vs_propriedade")
+    assert "`innate-gizmo-464917-m6.poder_maritimo.v_frota_bandeira`" not in script
+    assert "03_brasil_navegacao.sql" in ignoradas  # ANTAQ inativa

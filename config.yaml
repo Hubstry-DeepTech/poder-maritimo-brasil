@@ -7,19 +7,21 @@ gcp:
   bucket: hubstry-poder-maritimo-dados
   dataset: poder_maritimo
 
-# Países da comparação (códigos ISO 3166-1 alfa-3).
-# BRA: objeto da pesquisa. GBR: caso central de Mahan e de Richmond.
-# USA: destinatário político de Mahan. JPN: recepção de Mahan na Marinha Imperial.
-# CHN: potência marítima do século XXI (teste de atualidade). WLD: agregado mundial.
+# Países da comparação (códigos ISO 3166-1 alfa-3). A correspondência com os
+# códigos da UNCTAD (M49) e do Correlates of War está em sql/00_dim_paises.sql.
+# WLD é o agregado mundial: referência, não observação nacional.
 paises: [BRA, GBR, USA, JPN, CHN, WLD]
 
 ano_inicial: 1960
 
+# PARCIAL gera aviso; com true, também faz a execução falhar.
+falhar_em_parcial: false
+
 fontes:
   wdi:
     ativo: true
-    # Indicadores do Banco Mundial (licença CC BY 4.0), agrupados pelos
-    # elementos do poder marítimo discutidos em docs/hipotese.md.
+    # Indicadores do Banco Mundial (licença CC BY 4.0). A classificação de cada
+    # um em relação a Mahan está em sql/02_elementos_mahan.sql.
     indicadores:
       IS.SHP.GCNW.XQ: conectividade_linhas_regulares   # índice da UNCTAD
       IS.SHP.GOOD.TU: trafego_conteineres_teu
@@ -35,23 +37,24 @@ fontes:
 
   unctad:
     ativo: true
-    # Coleções em massa do UNCTADstat (licença CC BY 3.0 IGO).
-    # Endereço a confirmar na primeira execução (ver docs/fontes.md).
+    # Coleções em massa do UNCTADstat (licença CC BY 3.0 IGO). Endereço validado
+    # na execução de 16/12/2026 (diagnosticos/2026-12-16-1435.md).
     colecoes:
-      - US.MerchantFleet          # frota por bandeira e tipo de navio
-      - US.FleetBeneficialOwners  # frota por país do proprietário efetivo
+      - US.MerchantFleet          # frota por bandeira e tipo de navio (1980-)
+      - US.FleetBeneficialOwners  # frota por proprietário efetivo e bandeira (2014-)
 
   antaq:
-    ativo: true
-    # Estatístico Aquaviário da ANTAQ: tabela de carga, por ano.
+    # BLOQUEADA: em 16/12/2026 o servidor de download não resolveu no DNS
+    # (diagnosticos/2026-12-16-1435.md). Reativar quando houver endereço oficial válido.
+    ativo: false
+    bloqueio: "web3.antaq.gov.br sem resolução de DNS em 16/12/2026; aguardando endereço oficial de download"
     pagina_download: https://web3.antaq.gov.br/ea/sense/download.html
     anos: [2010, 2025]
-    # Tabelas anuais do portal. Carga: tipo de navegação e peso.
-    # Atracacao: porto, terminal e data de cada atracação.
+    # Carga: tipo de navegação, sentido e peso. Atracacao: porto, terminal, data.
     # TemposAtracacao: espera, operação e estadia (gargalos portuários).
     tabelas: [Carga, Atracacao, TemposAtracacao]
 
   crisher_souva:
     ativo: true
-    # Power at Sea 2.0 (poder naval, 1865-2025), Harvard Dataverse.
+    # Power at Sea 2.0 (poder naval, 1865-2025), Harvard Dataverse. Arquivos Stata (.dta).
     doi: doi:10.7910/DVN/CW50N0

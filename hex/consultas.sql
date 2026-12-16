@@ -1,29 +1,45 @@
 -- Consultas para colar em células SQL da Hex (conexão BigQuery do projeto gizmo).
+-- Comparações entre países usam o MESMO ano para todos; o agregado mundial (WLD)
+-- é referência, não observação nacional.
 
--- 1. Dependência de frete estrangeiro: Brasil contra os casos de Mahan e Richmond
+-- 1. Brasil x comparação: bandeira x propriedade efetiva (2014 em diante)
+--    pct_propria_sob_bandeira_estrangeira fica NULL quando a fonte não detalha a
+--    bandeira do país (caso do Brasil): ausência de dado, não zero.
+SELECT pais, ano, bandeira_mil_tpb, propria_mil_tpb, razao_bandeira_propriedade,
+       pct_propria_sob_bandeira_estrangeira, bandeira_detalhada
+FROM `innate-gizmo-464917-m6.poder_maritimo.v_bandeira_vs_propriedade`
+ORDER BY pais, ano;
+
+-- 2. Frota mercante sob bandeira nacional, total, 1980 em diante
+SELECT pais, ano, mil_tpb, navios, pct_mundo, nota
+FROM `innate-gizmo-464917-m6.poder_maritimo.v_frota_bandeira`
+WHERE total_frota
+ORDER BY pais, ano;
+
+-- 3. Indicador indireto de dependência de serviços de transporte
 SELECT pais, ano, indice_dependencia
 FROM `innate-gizmo-464917-m6.poder_maritimo.v_dependencia_fretes`
 WHERE ano >= 2005
 ORDER BY pais, ano;
 
--- 2. Conectividade às linhas regulares de contêineres, por país
-SELECT pais, ano, conectividade_linhas_regulares
-FROM `innate-gizmo-464917-m6.poder_maritimo.v_painel_paises`
-WHERE conectividade_linhas_regulares IS NOT NULL
-ORDER BY pais, ano;
+-- 4. Indicadores classificados em relação a Mahan, no último ano COMUM a todos os países
+WITH ano_comum AS (
+  SELECT nome_indicador, MIN(ultimo) AS ano
+  FROM (SELECT nome_indicador, pais_iso3, MAX(ano) AS ultimo
+        FROM `innate-gizmo-464917-m6.poder_maritimo.v_elementos_mahan`
+        WHERE pais_iso3 != 'WLD' GROUP BY 1, 2)
+  GROUP BY 1
+)
+SELECT e.pais, e.elemento_mahan, e.categoria_complementar, e.natureza, e.nome_indicador, e.ano, e.valor
+FROM `innate-gizmo-464917-m6.poder_maritimo.v_elementos_mahan` AS e
+JOIN ano_comum AS c ON c.nome_indicador = e.nome_indicador AND c.ano = e.ano
+ORDER BY e.nome_indicador, e.pais;
 
--- 3. Brasil: fatia da cabotagem na carga total, ano a ano
-SELECT ano, tipo_navegacao, ROUND(toneladas / 1e6, 1) AS milhoes_t, ROUND(100 * fatia_do_ano, 1) AS pct
-FROM `innate-gizmo-464917-m6.poder_maritimo.v_brasil_navegacao`
-ORDER BY ano, toneladas DESC;
+-- 5. O que existe para cada condição de Mahan
+SELECT * FROM `innate-gizmo-464917-m6.poder_maritimo.v_mahan_cobertura` ORDER BY ordem;
 
--- 4. Elementos de Mahan, último ano disponível de cada indicador
-SELECT pais, elemento, nome_indicador, ano, valor
-FROM `innate-gizmo-464917-m6.poder_maritimo.v_elementos_mahan`
-QUALIFY ROW_NUMBER() OVER (PARTITION BY pais_iso3, nome_indicador ORDER BY ano DESC) = 1
-ORDER BY elemento, nome_indicador, pais;
-
--- 5. Auditoria: o que entrou na última coleta, com hash
-SELECT fonte, arquivo, bytes, sha256, obs
+-- 6. Auditoria: estado de cada fonte, view e controle na última execução
+SELECT fonte, estado, SUBSTR(obs, 1, 160) AS obs
 FROM `innate-gizmo-464917-m6.poder_maritimo.manifesto`
-WHERE execucao = (SELECT MAX(execucao) FROM `innate-gizmo-464917-m6.poder_maritimo.manifesto`);
+WHERE execucao = (SELECT MAX(execucao) FROM `innate-gizmo-464917-m6.poder_maritimo.manifesto`)
+  AND (sha256 IS NULL);

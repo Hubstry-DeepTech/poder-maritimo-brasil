@@ -1,28 +1,32 @@
 """Estatístico Aquaviário da ANTAQ: tabelas anuais (2010 em diante).
 
-- Carga: tipo de navegação (longo curso, cabotagem, interior, apoio) e peso bruto.
+- Carga: tipo de navegação, sentido (embarque/desembarque) e peso bruto.
 - Atracacao: porto, terminal e data de cada atracação.
-- TemposAtracacao: tempos de espera, operação e estadia de cada atracação,
-  que medem os gargalos portuários (base de um futuro comparador de modais).
+- TemposAtracacao: tempos de espera, operação e estadia de cada atracação.
 
-Os arquivos anuais são grandes; o script lê em fluxo, acrescenta a coluna `ano`
-e normaliza o cabeçalho. Os endereços são lidos da página oficial de download,
-para não depender de nomes fixos.
+Cada ano vira uma tabela própria (antaq_<tipo>_<ano>), protegida contra
+substituição por carga menor. A view antaq_<tipo> junta os anos por curinga,
+de modo que um ano que falha não apaga os outros e cabeçalhos diferentes
+entre anos não excluem ninguém (colunas ausentes ficam NULL).
+O ZIP original vai para o bucket antes de qualquer processamento.
 """
 from __future__ import annotations
 
+import csv
 import gzip
 import io
 import re
 import zipfile
+from pathlib import Path
 from urllib.parse import urljoin
 
 import requests
 
-from comum import (TMP, USER_AGENT, baixar, carregar_tabela, colunas_unicas,
-                   enviar_bucket, log, nome_coluna)
+from comum import (FALHA, PARCIAL, TMP, USER_AGENT, Resultado, baixar, carregar_protegido,
+                   colunas_unicas, detectar_codificacao, enviar_bucket, estado_por_contagem,
+                   limpar, log, modo_local, nome_coluna)
 
-LICENCA = "Dados abertos do governo federal (ANTAQ, Estatístico Aquaviário)"
+LICENCA = "Dados abertos do governo federal (ANTAQ, Estatístico Aquaviário); termos a confirmar"
 
 
 def links_arquivos(html: str, base: str, tipo: str) -> dict[int, str]:
@@ -36,63 +40,96 @@ def links_arquivos(html: str, base: str, tipo: str) -> dict[int, str]:
     return links
 
 
-def reescrever(arq_zip, ano: int, destino) -> list[str]:
-    """Lê o .txt (separador ;) dentro do zip e grava CSV gz com a coluna ano."""
+def reescrever(arq_zip: Path, ano: int, destino: Path) -> tuple[list[str], int, str]:
+    """Lê o .txt (separador ;) dentro do zip com o módulo csv e grava CSV gz (;) com a coluna ano.
+
+    Devolve (colunas, linhas, codificação). Campos entre aspas com ; ou quebra de linha
+    são preservados pelo csv.reader/csv.writer.
+    """
     with zipfile.ZipFile(arq_zip) as z:
         membro = next(n for n in z.namelist() if n.lower().endswith(".txt"))
-        with z.open(membro) as bruto:
-            texto = io.TextIOWrapper(bruto, encoding="utf-8-sig", errors="replace", newline="")
-            cab = texto.readline().rstrip("\r\n").split(";")
-            colunas = colunas_unicas(cab) + ["ano"]
-            with gzip.open(destino, "wt", encoding="utf-8", newline="") as out:
-                out.write(";".join(colunas) + "\n")
-                for linha in texto:
-                    linha = linha.rstrip("\r\n")
-                    if linha:
-                        out.write(f"{linha};{ano}\n")
-    return colunas
+        tmp_txt = destino.with_suffix(".txt")
+        with z.open(membro) as bruto, open(tmp_txt, "wb") as f:
+            for bloco in iter(lambda: bruto.read(1 << 20), b""):
+                f.write(bloco)
+    cod = detectar_codificacao(tmp_txt)
+    n = 0
+    with open(tmp_txt, encoding=cod, newline="") as f_in, \
+            gzip.open(destino, "wt", encoding="utf-8", newline="") as out:
+        leitor = csv.reader(f_in, delimiter=";")
+        colunas = colunas_unicas(next(leitor)) + ["ano"]
+        escritor = csv.writer(out, delimiter=";")
+        escritor.writerow(colunas)
+        for linha in leitor:
+            if not linha or all(not c.strip() for c in linha):
+                continue
+            escritor.writerow(linha + [str(ano)])
+            n += 1
+    tmp_txt.unlink(missing_ok=True)
+    return colunas, n, cod
 
 
-def coletar_tipo(cfg: dict, manifesto, html: str, tipo: str) -> None:
+def view_curinga(cfg: dict, tabela: str) -> str:
+    p, d = cfg["gcp"]["projeto"], cfg["gcp"]["dataset"]
+    return (f"CREATE OR REPLACE VIEW `{p}.{d}.{tabela}` AS "
+            f"SELECT * FROM `{p}.{d}.{tabela}_*` WHERE REGEXP_CONTAINS(_TABLE_SUFFIX, r'^[0-9]{{4}}$')")
+
+
+def coletar_tipo(cfg: dict, manifesto, html: str, tipo: str) -> tuple[int, int]:
+    """Coleta um tipo; devolve (anos_ok, anos_esperados)."""
     fonte = cfg["fontes"]["antaq"]
     pagina = fonte["pagina_download"]
     ini, fim = fonte["anos"]
     tabela = "antaq_" + nome_coluna(tipo)  # Carga -> antaq_carga
     links = links_arquivos(html, pagina, tipo)
-    if not links:
-        # Fallback: padrão de nome observado no portal (a confirmar).
-        log.warning("nenhum link de %s na página; usando padrão de nome", tipo)
-        links = {a: urljoin(pagina, f"../txt/{a}{tipo}.zip") for a in range(ini, fim + 1)}
-    uris, colunas = [], None
+    ok = 0
     for ano in range(ini, fim + 1):
         url = links.get(ano)
         if not url:
-            manifesto.falha("antaq", pagina, f"sem arquivo {tipo} para {ano}")
+            manifesto.falha("antaq", pagina, f"sem arquivo {tipo} para {ano} na página de download")
             continue
         try:
             z = baixar(url, TMP / "antaq" / f"{ano}{tipo}.zip")
-            manifesto.registrar("antaq", url, z, LICENCA, obs=tipo)
+            uri_bruto = enviar_bucket(cfg, z, f"bruto/antaq/{tipo}")
             saida = TMP / "antaq" / f"{tabela}_{ano}.csv.gz"
-            cols = reescrever(z, ano, saida)
-            z.unlink()  # libera disco no runner
-            if colunas and cols != colunas:
-                log.warning("%s: cabeçalho de %d difere do primeiro ano; carregado à parte", tipo, ano)
-                u = enviar_bucket(cfg, saida, f"tratado/antaq/{tabela}_divergente")
-                carregar_tabela(cfg, [u], f"{tabela}_{ano}", esquema=cols, delimitador=";")
-                continue
-            colunas = colunas or cols
-            uris.append(enviar_bucket(cfg, saida, f"tratado/antaq/{tabela}"))
-            saida.unlink()
+            cols, n, cod = reescrever(z, ano, saida)
+            manifesto.registrar("antaq", url, z, LICENCA, obs=tipo, uri_bruto=uri_bruto,
+                                tabela=f"{tabela}_{ano}", linhas=n, cobertura_ini=ano,
+                                cobertura_fim=ano, codificacao=cod)
+            limpar(z)
+            uri = enviar_bucket(cfg, saida, f"tratado/antaq/{tipo}")
+            promovida, motivo, _ = carregar_protegido(cfg, [uri], f"{tabela}_{ano}", esquema=cols,
+                                                      delimitador=";", coluna_ano="ano")
+            limpar(saida)
+            if promovida:
+                ok += 1
+            else:
+                manifesto.evento("antaq", PARCIAL, f"{tabela}_{ano} mantida: {motivo}")
         except Exception as e:  # noqa: BLE001
             log.error("ANTAQ %s %d falhou: %s", tipo, ano, e)
             manifesto.falha("antaq", url, str(e))
-    if uris:
-        carregar_tabela(cfg, uris, tabela, esquema=colunas, delimitador=";")
+    if ok and not modo_local():
+        from comum import _bq
+        _bq(cfg).query(view_curinga(cfg, tabela)).result()
+    return ok, fim - ini + 1
 
 
-def coletar(cfg: dict, manifesto) -> None:
+def coletar(cfg: dict, manifesto) -> Resultado:
+    res = Resultado("antaq")
     pagina = cfg["fontes"]["antaq"]["pagina_download"]
-    html = requests.get(pagina, timeout=60, headers={"User-Agent": USER_AGENT}).text
+    try:
+        html = requests.get(pagina, timeout=60, headers={"User-Agent": USER_AGENT}).text
+    except Exception as e:  # noqa: BLE001
+        manifesto.falha("antaq", pagina, f"página de download inacessível: {e}")
+        res.estado = FALHA
+        res.detalhes.append(f"página de download inacessível: {e}")
+        return res
+    total_ok = total = 0
     for tipo in cfg["fontes"]["antaq"].get("tabelas", ["Carga"]):
         log.info("--- ANTAQ: %s ---", tipo)
-        coletar_tipo(cfg, manifesto, html, tipo)
+        ok, esperados = coletar_tipo(cfg, manifesto, html, tipo)
+        total_ok += ok
+        total += esperados
+        res.detalhes.append(f"{tipo}: {ok}/{esperados} anos")
+    res.estado = estado_por_contagem(total_ok, total)
+    return res
