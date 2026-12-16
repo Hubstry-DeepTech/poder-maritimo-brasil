@@ -29,6 +29,23 @@ jobs:
       - run: pip install -r coleta/requirements.txt
       - run: python -m pytest -v tests
 
+  seguranca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install bandit
+      - name: Bandit (falha em severidade média ou alta)
+        run: bandit -r coleta diagnostico -ll
+      - name: Nenhuma entrada de usuário interpolada em comandos dos workflows
+        run: |
+          if grep -nE 'run:.*\$\{\{ *github\.event\.inputs' .github/workflows/*.yml; then
+            echo "::error::entrada de usuário interpolada em run:"; exit 1
+          fi
+
   views-sobre-dados-reais:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     needs: testes
