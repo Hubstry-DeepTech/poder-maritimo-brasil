@@ -1,3 +1,5 @@
+-- requer: wdi
+-- obrigatoria: sim
 -- Painel país-ano: um indicador por coluna (formato largo), para gráficos na Hex.
 CREATE OR REPLACE VIEW `${projeto}.${dataset}.v_painel_paises` AS
 SELECT

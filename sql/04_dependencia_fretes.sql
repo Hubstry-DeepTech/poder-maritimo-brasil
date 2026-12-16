@@ -1,3 +1,5 @@
+-- requer: wdi
+-- obrigatoria: sim
 -- Proxy de dependência de transporte estrangeiro, por país e ano.
 -- Diferença entre o peso do transporte nas importações e nas exportações de serviços.
 -- Valor positivo e alto: o país compra mais transporte do que vende.
