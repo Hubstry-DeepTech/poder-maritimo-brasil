@@ -19,9 +19,21 @@ PROVEDOR="github-oidc"
 gcloud config set project "$PROJETO" >/dev/null
 NUM=$(gcloud projects describe "$PROJETO" --format="value(projectNumber)")
 
-echo "== APIs"
-gcloud services enable storage.googleapis.com bigquery.googleapis.com \
-  iamcredentials.googleapis.com sts.googleapis.com --project "$PROJETO"
+echo "== APIs (só ativa as que faltam; espera e tenta de novo se bater o limite por minuto)"
+ATIVAS=$(gcloud services list --enabled --project "$PROJETO" --format="value(config.name)")
+FALTAM=""
+for api in storage.googleapis.com bigquery.googleapis.com iamcredentials.googleapis.com sts.googleapis.com; do
+  grep -qx "$api" <<<"$ATIVAS" || FALTAM="$FALTAM $api"
+done
+if [ -n "$FALTAM" ]; then
+  for tentativa in 1 2 3 4; do
+    if gcloud services enable $FALTAM --project "$PROJETO"; then break; fi
+    [ "$tentativa" = 4 ] && { echo "Falhou ao ativar:$FALTAM"; exit 1; }
+    echo "Limite de requisições; nova tentativa em 70 s..."; sleep 70
+  done
+else
+  echo "todas já ativas"
+fi
 
 echo "== Bucket (privado)"
 gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || \
