@@ -630,7 +630,10 @@ def test_s03_coleta_valida_fontes_por_allowlist_no_shell():
 def test_s04_ferramentas_de_seguranca_configuradas():
     ci = yaml.safe_load(open(RAIZ / ".github/workflows/ci.yml", encoding="utf-8"))
     assert any("bandit" in str(p.get("run", "")) for p in ci["jobs"]["seguranca"]["steps"])
-    assert (RAIZ / ".github/workflows/codeql.yml").exists() and (RAIZ / ".github/dependabot.yml").exists()
+    assert (RAIZ / ".github/dependabot.yml").exists()
+    # CodeQL roda pela configuração padrão do GitHub (default setup), já ativa no repositório.
+    # Um workflow avançado em paralelo é rejeitado pelo GitHub; por isso não existe.
+    assert not (RAIZ / ".github/workflows/codeql.yml").exists()
 
 
 def test_s02_diagnostico_usa_teto_e_valida_nomes_do_information_schema():

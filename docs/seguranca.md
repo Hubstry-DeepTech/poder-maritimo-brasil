@@ -34,7 +34,7 @@ Identificadores (projeto, dataset, tabela, coluna) não podem ser parametrizados
 | S03 | Entrada do workflow por variável de ambiente e allowlist; nenhuma interpolação de entrada em `run:` | `test_s03_coleta_valida_*`, `test_s03_workflows_*` e checagem no CI |
 | S03 | Argumentos validados antes de carregar config ou acessar a nuvem | `test_s03_argumentos_*` (5) |
 | S03 | Publicação automática (git push) só na `main` | `test_s03_workflows_*` |
-| S04 | Bandit no CI; CodeQL (Python e GitHub Actions, consultas `security-extended`); Dependabot (pip e actions) | `test_s04_*` |
+| S04 | Bandit no CI; CodeQL pela configuração padrão do GitHub (*default setup*), já ativa no repositório; Dependabot (pip e actions) | `test_s04_*` |
 | S06 | `infra/menor_privilegio.sh`: verificação somente leitura por padrão; criação da conta exclusiva do CI só com `APLICAR=1`; nada é removido | `test_s06_*` |
 
 ## S06. Google Cloud: estado e comandos para o administrador
@@ -54,6 +54,8 @@ APLICAR=1 bash infra/menor_privilegio.sh    # cria a conta exclusiva do CI, só 
 ```
 
 Depois do `APLICAR=1`, um PR à parte troca a conta do job `views-sobre-dados-reais` no `ci.yml`.
+
+Nota sobre o CodeQL: a primeira versão deste PR trazia um workflow avançado (`codeql.yml`). O GitHub o rejeitou porque a configuração padrão já estava habilitada, e as duas não podem coexistir. A análise não reportou nenhum achado. O workflow foi removido; a configuração padrão cobre Python e GitHub Actions. Os resultados aparecem na aba Security do repositório.
 
 ## Riscos residuais
 
