@@ -201,12 +201,14 @@ def naval() -> str:
             partes.append(f"COUNT(*) - COUNT(DISTINCT CONCAT({pais}, '|', {ano})) AS duplicatas_pais_ano")
         out += tabela_md(consulta(f"SELECT {', '.join(partes)} FROM `{P}.{D}.{nome}`")) + "\n"
         if ano and pais in ("ccode", "cowcode"):
+            out += "Formato do código de país (amostra):\n\n" + tabela_md(consulta(
+                f"SELECT {pais} AS valor, COUNT(*) AS linhas FROM `{P}.{D}.{nome}` GROUP BY 1 ORDER BY 2 DESC LIMIT 5")) + "\n"
             out += "Países da comparação (COW: 140 Brasil, 200 Reino Unido, 2 EUA, 740 Japão, 710 China):\n\n"
             out += tabela_md(consulta(
                 f"SELECT {pais} AS cow, ANY_VALUE(country) AS nome, COUNT(*) AS linhas, "
                 f"MIN(SAFE_CAST(year AS INT64)) AS ini, MAX(SAFE_CAST(year AS INT64)) AS fim, "
                 f"COUNTIF(SAFE_CAST(grandtotal_ton AS FLOAT64) = 0) AS anos_tonelagem_zero "
-                f"FROM `{P}.{D}.{nome}` WHERE SAFE_CAST({pais} AS INT64) IN (140, 200, 2, 740, 710) "
+                f"FROM `{P}.{D}.{nome}` WHERE SAFE_CAST(SAFE_CAST({pais} AS FLOAT64) AS INT64) IN (140, 200, 2, 740, 710) "
                 f"GROUP BY 1 ORDER BY 1")) + "\n"
         vazios = ", ".join(f"COUNTIF({c} IS NULL OR {c} = '') AS `{c}`" for c in cols[:40])
         out += "Campos vazios (NULL) por coluna:\n\n" + tabela_md(consulta(
