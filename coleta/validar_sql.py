@@ -10,6 +10,7 @@ import re
 import sys
 
 from comum import RAIZ, carregar_config
+from seguro import consultar, ident
 from executar import fontes_ativas, ler_cabecalho_view
 
 CRIA = re.compile(r"CREATE\s+OR\s+REPLACE\s+VIEW\s+`[^`]*\.([^`.]+)`\s+AS\s", re.I)
@@ -31,13 +32,13 @@ def montar_script(cfg: dict) -> tuple[str, list[str], list[str]]:
         m = CRIA.search(sql)
         if not m:
             raise ValueError(f"{arq.name}: CREATE OR REPLACE VIEW não encontrado")
-        nome = m.group(1)
+        nome = ident(m.group(1))
         corpo = sql[m.end():].strip().rstrip(";")
         for anterior in definidas:
             corpo = corpo.replace(f"`{p}.{d}.{anterior}`", anterior)
         partes.append(f"CREATE TEMP TABLE {nome} AS\n{corpo};")
         definidas.append(nome)
-    contagem = " UNION ALL ".join(f"SELECT '{n}' AS view, COUNT(*) AS linhas FROM {n}" for n in definidas)
+    contagem = " UNION ALL ".join(f"SELECT '{n}' AS view, COUNT(*) AS linhas FROM {n}" for n in definidas)  # nosec B608
     partes.append(contagem + " ORDER BY view;")
     return "\n\n".join(partes), definidas, ignoradas
 
@@ -48,7 +49,7 @@ def main() -> int:
     script, definidas, ignoradas = montar_script(cfg)
     bq = bigquery.Client(project=cfg["gcp"]["projeto"], location=cfg["gcp"]["regiao"])
     try:
-        linhas = list(bq.query(script).result())
+        linhas = list(consultar(bq, script).result())
     except Exception as e:  # noqa: BLE001
         print(f"ERRO ao executar as views: {e}")
         return 1

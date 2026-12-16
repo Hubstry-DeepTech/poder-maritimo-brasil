@@ -65,7 +65,7 @@ class _BQFalso:
     def __init__(self, n=5, quebra="v_quebrada"):
         self.n, self.quebra, self.consultas = n, quebra, []
 
-    def query(self, sql):
+    def query(self, sql, job_config=None):
         self.consultas.append(sql)
         if self.quebra and self.quebra in sql and "CREATE" in sql:
             raise RuntimeError("erro de SQL simulado")
@@ -401,7 +401,7 @@ class _BQPromocao:
             raise NotFound("x")
         return type("T", (), {"num_rows": 100, "schema": []})()
 
-    def query(self, sql):
+    def query(self, sql, job_config=None):
         self.ops.append(("query", "EXCEPT" if "EXCEPT" in sql else "dup"))
         n = self.perd if "EXCEPT" in sql else self.dup
         return type("J", (), {"result": lambda s: [{"n": n}]})()
@@ -539,3 +539,111 @@ def test_c05_contagem_do_manifesto_m10():
     linhas = (RAIZ / "manifestos" / "49838291190-1.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(linhas) == 31
     assert "31 registros" in (RAIZ / "docs" / "relatorio-m10.md").read_text(encoding="utf-8")
+
+
+
+# ------------------------------------------------ PMB-SECURITY-HARDENING-01 (S05)
+
+import seguro  # noqa: E402
+
+INJECOES = ["wdi`; DROP TABLE x; --", "x OR 1=1", "a b", "tabela;", "../x", "`x`", "", "1abc", "a" * 200]
+
+
+@pytest.mark.parametrize("valor", INJECOES)
+def test_s02_identificador_malicioso_e_rejeitado(valor):
+    with pytest.raises(ValueError):
+        seguro.ident(valor)
+
+
+def test_s02_identificadores_legitimos_passam():
+    for v in ["wdi", "unctad_merchantfleet", "naval_poweratsea_v2_data_1865_2025", "_staging_wdi_123_1"]:
+        assert seguro.ident(v) == v
+    assert seguro.tabela_fq("innate-gizmo-464917-m6", "poder_maritimo", "wdi") == \
+        "`innate-gizmo-464917-m6.poder_maritimo.wdi`"
+
+
+def test_s02_config_malicioso_e_rejeitado_no_carregamento():
+    import copy
+    for campo, valor in [("dataset", "poder_maritimo`; DROP TABLE wdi; --"),
+                         ("projeto", "proj`.x"), ("regiao", "us; rm -rf /"), ("bucket", "b/../x")]:
+        cfg = copy.deepcopy(CFG)
+        cfg["gcp"][campo] = valor
+        with pytest.raises(ValueError):
+            seguro.validar_cfg(cfg)
+
+
+def test_s02_chave_de_promocao_maliciosa_e_rejeitada():
+    with pytest.raises(ValueError):
+        comum.sql_chave(["year", "economy) OR (1=1"])
+    import copy
+    cfg = copy.deepcopy(CFG)
+    cfg["promocao"]["chaves"]["wdi"] = ["pais_iso3; --"]
+    with pytest.raises(ValueError):
+        seguro.validar_cfg(cfg)
+
+
+def test_s02_view_curinga_rejeita_tabela_maliciosa():
+    with pytest.raises(ValueError):
+        antaq.view_curinga(CFG, "antaq_carga` AS SELECT 1; --")
+
+
+def test_s02_consultas_tem_teto_de_bytes():
+    jc = seguro.config_consulta()
+    assert jc.maximum_bytes_billed == seguro.MAX_BYTES_FATURAVEIS <= 10 * 1024**3
+
+
+def test_s02_parametros_nativos_para_valores():
+    from google.cloud import bigquery
+    jc = seguro.config_consulta([bigquery.ScalarQueryParameter("pais", "STRING", "BRA' OR '1'='1")])
+    assert jc.query_parameters[0].value == "BRA' OR '1'='1"  # vai como valor, nunca como SQL
+
+
+@pytest.mark.parametrize("argv", [["wdi; rm -rf /"], ["$(id)"], ["--apagar"], ["wdi", "x"]])
+def test_s03_argumentos_nao_autorizados_sao_rejeitados_antes_de_tudo(argv, monkeypatch):
+    monkeypatch.setattr(executar, "carregar_config", lambda: pytest.fail("não deveria carregar config"))
+    assert executar.main(argv) == 2
+
+
+def test_s03_argumentos_legitimos_passam_na_validacao():
+    assert seguro.validar_argumentos(["wdi", "unctad", "--so-views"], set(executar.FONTES)) == \
+        ["wdi", "unctad", "--so-views"]
+
+
+def test_s03_workflows_sem_entrada_de_usuario_no_shell_e_publicacao_so_na_main():
+    for wf in (RAIZ / ".github" / "workflows").glob("*.yml"):
+        dados = yaml.safe_load(open(wf, encoding="utf-8"))
+        for job in dados.get("jobs", {}).values():
+            for passo in job.get("steps", []):
+                run = str(passo.get("run", ""))
+                assert "github.event.inputs" not in run, f"{wf.name}: {passo.get('name')}"
+                if "git push" in run:
+                    assert "refs/heads/main" in str(passo.get("if", "")), f"{wf.name}: publicação fora da main"
+
+
+def test_s03_coleta_valida_fontes_por_allowlist_no_shell():
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/coleta.yml", encoding="utf-8"))
+    passo = next(p for p in wf["jobs"]["coleta"]["steps"] if p.get("id") == "coleta")
+    assert passo["env"]["FONTES"] == "${{ github.event.inputs.fontes }}"
+    assert "wdi|unctad|antaq|crisher_souva" in passo["run"] and '"${args[@]}"' in passo["run"]
+
+
+def test_s04_ferramentas_de_seguranca_configuradas():
+    ci = yaml.safe_load(open(RAIZ / ".github/workflows/ci.yml", encoding="utf-8"))
+    assert any("bandit" in str(p.get("run", "")) for p in ci["jobs"]["seguranca"]["steps"])
+    assert (RAIZ / ".github/dependabot.yml").exists()
+    # CodeQL roda pela configuração padrão do GitHub (default setup), já ativa no repositório.
+    # Um workflow avançado em paralelo é rejeitado pelo GitHub; por isso não existe.
+    assert not (RAIZ / ".github/workflows/codeql.yml").exists()
+
+
+def test_s02_diagnostico_usa_teto_e_valida_nomes_do_information_schema():
+    texto = (RAIZ / "diagnostico" / "diagnostico.py").read_text(encoding="utf-8")
+    assert "job_config=config_consulta()" in texto and "validar_cfg(" in texto
+    assert 'ident(t["table_name"])' in texto and 'ident(r["table_name"])' in texto
+
+
+def test_s06_script_de_menor_privilegio_so_verifica_por_padrao():
+    texto = (RAIZ / "infra" / "menor_privilegio.sh").read_text(encoding="utf-8")
+    i_guarda = texto.index('if [ "${APLICAR:-0}" != "1" ]')
+    assert "add-iam-policy-binding" not in texto[:i_guarda]  # nada é alterado antes da guarda
+    assert "remove-iam-policy-binding" not in texto  # o script não remove permissões

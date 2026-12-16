@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ import requests
 import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
-TMP = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "poder-maritimo"
+TMP = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "poder-maritimo"
 TMP.mkdir(parents=True, exist_ok=True)
 
 INICIO = dt.datetime.now(dt.timezone.utc)
@@ -65,8 +66,9 @@ def estado_por_contagem(ok: int, total: int) -> str:
 
 
 def carregar_config() -> dict:
+    from seguro import validar_cfg
     with open(RAIZ / "config.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        return validar_cfg(yaml.safe_load(f))
 
 
 def modo_local() -> bool:
@@ -314,12 +316,15 @@ def _cobertura(bq, tabela_fq: str, coluna_ano: str | None) -> Cobertura | None:
         return None
     anos: set[int] = set()
     if coluna_ano and any(f.name == coluna_ano for f in t.schema):
-        q = f"SELECT DISTINCT SAFE_CAST({coluna_ano} AS INT64) AS a FROM `{tabela_fq}`"
-        anos = {r["a"] for r in bq.query(q).result() if r["a"] is not None}
+        from seguro import consultar, ident
+        q = f"SELECT DISTINCT SAFE_CAST({ident(coluna_ano)} AS INT64) AS a FROM `{tabela_fq}`"  # nosec B608
+        anos = {r["a"] for r in consultar(bq, q).result() if r["a"] is not None}
     return Cobertura(linhas=t.num_rows or 0, anos=anos)
 
 
 def sql_chave(chaves: list[str]) -> str:
+    from seguro import ident
+    chaves = [ident(c) for c in chaves]
     return "TO_JSON_STRING(STRUCT(" + ", ".join(f"CAST({c} AS STRING) AS {c}" for c in chaves) + "))"
 
 
@@ -350,9 +355,10 @@ def carregar_protegido(cfg: dict, uris: list[str], tabela: str, *, formato: str 
     prom = cfg.get("promocao", {})
     chaves = chaves or prom.get("chaves", {}).get(tabela)
     excecao = prom.get("excecoes", {}).get(tabela)
+    from seguro import consultar, ident, projeto
     bq = _bq(cfg)
-    base = f"{cfg['gcp']['projeto']}.{cfg['gcp']['dataset']}"
-    provisoria, final = f"{base}.{nome_provisoria(tabela)}", f"{base}.{tabela}"
+    base = f"{projeto(cfg['gcp']['projeto'])}.{ident(cfg['gcp']['dataset'])}"
+    provisoria, final = f"{base}.{ident(nome_provisoria(tabela))}", f"{base}.{ident(tabela)}"
     try:
         bq.load_table_from_uri(uris, provisoria,
                                job_config=_job_config(formato, esquema, delimitador, "WRITE_TRUNCATE")).result()
@@ -361,11 +367,11 @@ def carregar_protegido(cfg: dict, uris: list[str], tabela: str, *, formato: str 
         duplicatas = perdidas = 0
         if chaves:
             k = sql_chave(chaves)
-            duplicatas = list(bq.query(
-                f"SELECT COUNT(*) - COUNT(DISTINCT {k}) AS n FROM `{provisoria}`").result())[0]["n"]
+            duplicatas = list(consultar(bq, 
+                f"SELECT COUNT(*) - COUNT(DISTINCT {k}) AS n FROM `{provisoria}`").result())[0]["n"]  # nosec B608
             if atual is not None:
-                perdidas = list(bq.query(
-                    f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT {k} AS c FROM `{final}` "
+                perdidas = list(consultar(bq, 
+                    f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT {k} AS c FROM `{final}` "  # nosec B608
                     f"EXCEPT DISTINCT SELECT DISTINCT {k} AS c FROM `{provisoria}`)").result())[0]["n"]
         promover, decisao = decidir_promocao(nova, atual, chaves_perdidas=perdidas,
                                              duplicatas=duplicatas, excecao=excecao)

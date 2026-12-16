@@ -70,9 +70,10 @@ def reescrever(arq_zip: Path, ano: int, destino: Path) -> tuple[list[str], int, 
 
 
 def view_curinga(cfg: dict, tabela: str) -> str:
-    p, d = cfg["gcp"]["projeto"], cfg["gcp"]["dataset"]
-    return (f"CREATE OR REPLACE VIEW `{p}.{d}.{tabela}` AS "
-            f"SELECT * FROM `{p}.{d}.{tabela}_*` WHERE REGEXP_CONTAINS(_TABLE_SUFFIX, r'^[0-9]{{4}}$')")
+    from seguro import ident, projeto
+    p, d, t = projeto(cfg["gcp"]["projeto"]), ident(cfg["gcp"]["dataset"]), ident(tabela)
+    return (f"CREATE OR REPLACE VIEW `{p}.{d}.{t}` AS "  # nosec B608
+            f"SELECT * FROM `{p}.{d}.{t}_*` WHERE REGEXP_CONTAINS(_TABLE_SUFFIX, r'^[0-9]{{4}}$')")
 
 
 def coletar_tipo(cfg: dict, manifesto, html: str, tipo: str) -> tuple[int, int]:
@@ -111,7 +112,8 @@ def coletar_tipo(cfg: dict, manifesto, html: str, tipo: str) -> tuple[int, int]:
             manifesto.falha("antaq", url, str(e))
     if ok and not modo_local():
         from comum import _bq
-        _bq(cfg).query(view_curinga(cfg, tabela)).result()
+        from seguro import consultar
+        consultar(_bq(cfg), view_curinga(cfg, tabela)).result()
     return ok, fim - ini + 1
 
 

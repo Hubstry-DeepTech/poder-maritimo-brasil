@@ -23,6 +23,7 @@ import antaq
 import crisher_souva
 import unctad
 import wdi
+from seguro import consultar, ident, tabela_fq, validar_argumentos
 from comum import (FALHA, IGNORADA, PARCIAL, RAIZ, RUN_ID, SUCESSO, Manifesto, Resultado,
                    anexar_tabela, carregar_config, enviar_bucket, log, modo_local)
 
@@ -91,11 +92,11 @@ def aplicar_views(cfg: dict, manifesto: Manifesto) -> list[str]:
             continue
         sql = texto.replace("${dataset}", d).replace("${projeto}", p)
         try:
-            bq.query(sql).result()
+            consultar(bq, sql).result()  # SQL versionado no repositório (revisado por PR)
             nome = re.search(r"VIEW\s+`[^`]*\.([^`.]+)`", sql)
             n = None
             if nome:
-                n = list(bq.query(f"SELECT COUNT(*) AS n FROM `{p}.{d}.{nome.group(1)}`").result())[0]["n"]
+                n = list(consultar(bq, f"SELECT COUNT(*) AS n FROM {tabela_fq(p, d, nome.group(1))}").result())[0]["n"]  # nosec B608
             manifesto.evento("views", SUCESSO, f"{arq.name}: {n} linhas", linhas=n)
             if obrigatoria and n == 0:
                 problemas.append(f"view {arq.name} vazia")
@@ -120,7 +121,7 @@ def rodar_controles(cfg: dict, manifesto: Manifesto) -> list[str]:
             manifesto.evento("controles", IGNORADA, f"{nome}: fonte {requer} inativa")
             continue
         try:
-            v = list(bq.query(sql.format(p=p, d=d)).result())[0][0]
+            v = list(consultar(bq, sql.format(p=p, d=d)).result())[0][0]
             estado = SUCESSO if v == 0 else FALHA
             manifesto.evento("controles", estado, f"{nome}: {v} violações")
             if v:
@@ -170,6 +171,11 @@ def resumo_md(resultados: list[Resultado], problemas: list[str], codigo: int,
 
 
 def main(argv: list[str]) -> int:
+    try:
+        validar_argumentos(argv, set(FONTES))
+    except ValueError as e:
+        print(f"::error::{e}")
+        return 2
     cfg = carregar_config()
     manifesto = Manifesto()
     resultados: list[Resultado] = []

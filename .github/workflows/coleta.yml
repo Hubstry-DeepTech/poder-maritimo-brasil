@@ -48,10 +48,22 @@ jobs:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
           service_account: ${{ env.GCP_SA_EMAIL }}
 
+      # S03: a entrada do usuário nunca é interpolada no shell. Ela chega como variável
+      # de ambiente, é validada contra a lista de fontes e só então vira argumento.
       - name: Coletar, enviar ao bucket, carregar no BigQuery e validar
         id: coleta
         working-directory: coleta
-        run: python executar.py ${{ github.event.inputs.fontes }}
+        env:
+          FONTES: ${{ github.event.inputs.fontes }}
+        run: |
+          read -r -a args <<< "${FONTES:-}"
+          for a in "${args[@]}"; do
+            case "$a" in
+              wdi|unctad|antaq|crisher_souva) ;;
+              *) echo "::error::fonte não autorizada: $a"; exit 2 ;;
+            esac
+          done
+          python executar.py "${args[@]}"
 
       # C04: diagnóstico como etapa final, também quando a coleta falha. continue-on-error
       # impede que uma falha do diagnóstico altere o resultado: o estado do job continua
@@ -62,7 +74,7 @@ jobs:
         run: python diagnostico/diagnostico.py > /dev/null
 
       - name: Publicar manifesto e diagnóstico no repositório (mesmo se a coleta falhar)
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
