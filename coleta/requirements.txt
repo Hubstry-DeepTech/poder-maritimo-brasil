@@ -2,6 +2,6 @@ requests>=2.32.4
 PyYAML>=6.0.2
 py7zr>=0.22.0
 pandas>=2.2
-google-cloud-storage>=2.18.2
+google-cloud-storage>=3.18.1
 google-cloud-bigquery>=3.27.0
 pytest>=8.3.4
