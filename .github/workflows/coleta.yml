@@ -19,7 +19,7 @@ permissions:
 
 # Identificadores públicos (não são segredos): saem do infra/configurar_gcp.sh.
 env:
-  GCP_WIF_PROVIDER: PREENCHER_APOS_CONFIGURAR_GCP
+  GCP_WIF_PROVIDER: projects/456475154490/locations/global/workloadIdentityPools/github/providers/github-oidc
   GCP_SA_EMAIL: poder-maritimo-coleta@innate-gizmo-464917-m6.iam.gserviceaccount.com
 
 concurrency:
