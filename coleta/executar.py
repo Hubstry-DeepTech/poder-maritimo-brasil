@@ -138,6 +138,10 @@ def resumo_md(resultados: list[Resultado], problemas: list[str], codigo: int) ->
     linhas = [f"## Coleta {RUN_ID}: {'FALHOU' if codigo else 'OK'}", "", "| Fonte | Estado | Detalhes |", "|---|---|---|"]
     for r in resultados:
         linhas.append(f"| {r.fonte} | {r.estado} | {'; '.join(r.detalhes)[:300]} |")
+    ativas = [r for r in resultados if r.estado != IGNORADA]
+    ignoradas = [r.fonte for r in resultados if r.estado == IGNORADA]
+    linhas += ["", f"Completude do escopo original: {len(ativas)} de {len(resultados)} fontes ativas"
+               + (f"; ignoradas: {', '.join(ignoradas)} (sucesso das ativas não valida o escopo completo)" if ignoradas else "")]
     if problemas:
         linhas += ["", "**Problemas bloqueantes:**"] + [f"- {p}" for p in problemas]
     return "\n".join(linhas) + "\n"

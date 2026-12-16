@@ -35,7 +35,7 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 | PMB-DIAG-01 | Views só listadas, não validadas | Contagem de linhas de cada view no diagnóstico e na execução | `test_eng02_view_vazia_*` | Diagnóstico 16/12 (15:24): 396, 2.932 e 281 linhas |
 | SCI-01 | Seis elementos de Mahan misturados a categorias auxiliares | `elemento_mahan` só para aproximações declaradas; demais como contextuais; `v_mahan_cobertura` com as seis condições | `test_sci01_*` | — |
 | SCI-02 | Gasto militar descrito como fração naval | Justificativa corrigida: despesa total, sem parcela naval | `test_sci02_*` | — |
-| SCI-03 | Richmond não operacionalizado | **Não implementado de propósito**: depende da leitura das obras; nenhuma categoria improvisada | — | — |
+| SCI-03 | Richmond não operacionalizado | **Não implementado nesta sprint**: a operacionalização (M08) será feita com fundamentação textual nas passagens de Mahan e Richmond já examinadas no circuito de revisão; nenhuma categoria improvisada | — | — |
 | SCI-04/05 | Comércio e serviços de transporte tratados como marítimos | Reclassificados como contextuais ou indiretos | `test_todos_os_indicadores_*` | — |
 | SQL-02 | Hex comparava anos diferentes | Consulta pelo último ano comum a todos os países | — | — |
 | SQL-03 | `WLD` como sexta observação | `nacional = FALSE` na `dim_paises` | — | — |
@@ -45,7 +45,8 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 
 - **ANTAQ bloqueada**: servidor de download sem resolução de DNS em 16/12/2026. Fonte desativada no `config.yaml` com o motivo; volta quando houver endereço oficial.
 - **Views do poder naval**: dependem do esquema das tabelas `naval_*`, que só existirá após a próxima coleta.
-- **Richmond (M08)**: aguardando fundamentação na leitura das obras.
+- **Richmond (M08)**: operacionalização posterior, fundamentada nas passagens já examinadas de Mahan e Richmond.
+- **Escopo incompleto**: com a ANTAQ desativada, uma execução verde valida só as três fontes ativas, não o escopo original de quatro. O resumo de cada execução informa essa completude.
 - **Licenças específicas (M09)**: termos da ANTAQ e da coleção Crisher & Souva a confirmar.
 - **Custo das consultas**: a conta de serviço não lista jobs; não ampliamos a permissão só para isso (PMB-DIAG-03).
 

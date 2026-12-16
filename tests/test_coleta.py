@@ -355,3 +355,9 @@ def test_validar_sql_encadeia_views_em_tabelas_temporarias():
     assert definidas.index("dim_paises") < definidas.index("v_frota_bandeira") < definidas.index("v_bandeira_vs_propriedade")
     assert "`innate-gizmo-464917-m6.poder_maritimo.v_frota_bandeira`" not in script
     assert "03_brasil_navegacao.sql" in ignoradas  # ANTAQ inativa
+
+
+def test_r01_resumo_informa_completude_do_escopo():
+    rs = [Resultado("wdi", SUCESSO), Resultado("antaq", IGNORADA, ["bloqueada"])]
+    md = executar.resumo_md(rs, [], 0)
+    assert "1 de 2 fontes ativas" in md and "ignoradas: antaq" in md
