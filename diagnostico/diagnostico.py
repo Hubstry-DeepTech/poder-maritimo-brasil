@@ -180,6 +180,38 @@ def categorias_unctad() -> str:
     return out
 
 
+def naval() -> str:
+    """Esquema, cobertura e candidatas a chave das tabelas naval_* (carga exploratória)."""
+    tabs = consulta(
+        f"SELECT table_name, ARRAY_AGG(column_name ORDER BY ordinal_position) AS cols "
+        f"FROM `{P}.{D}.INFORMATION_SCHEMA.COLUMNS` WHERE STARTS_WITH(table_name, 'naval_') "
+        f"AND NOT STARTS_WITH(table_name, '_staging') GROUP BY 1 ORDER BY 1")
+    out = ""
+    for t in tabs:
+        nome, cols = t["table_name"], list(t["cols"])
+        out += f"### {nome}\n\nColunas ({len(cols)}): {', '.join(cols)}\n\n"
+        ano = "year" if "year" in cols else None
+        pais = next((c for c in ("ccode", "cowcode", "country_code", "stateabb", "country") if c in cols), None)
+        partes = ["COUNT(*) AS linhas"]
+        if ano:
+            partes += [f"MIN(SAFE_CAST({ano} AS INT64)) AS ano_ini", f"MAX(SAFE_CAST({ano} AS INT64)) AS ano_fim"]
+        if pais:
+            partes.append(f"COUNT(DISTINCT {pais}) AS paises")
+        if ano and pais:
+            partes.append(f"COUNT(*) - COUNT(DISTINCT CONCAT({pais}, '|', {ano})) AS duplicatas_pais_ano")
+        out += tabela_md(consulta(f"SELECT {', '.join(partes)} FROM `{P}.{D}.{nome}`")) + "\n"
+        if ano and pais == "ccode":
+            out += "Países da comparação (COW: 140 Brasil, 200 Reino Unido, 2 EUA, 740 Japão, 710 China):\n\n"
+            out += tabela_md(consulta(
+                f"SELECT ccode, COUNT(*) AS linhas, MIN(SAFE_CAST(year AS INT64)) AS ini, "
+                f"MAX(SAFE_CAST(year AS INT64)) AS fim FROM `{P}.{D}.{nome}` "
+                f"WHERE SAFE_CAST(ccode AS INT64) IN (140, 200, 2, 740, 710) GROUP BY 1 ORDER BY 1")) + "\n"
+        vazios = ", ".join(f"COUNTIF({c} IS NULL OR {c} = '') AS `{c}`" for c in cols[:40])
+        out += "Campos vazios (NULL) por coluna:\n\n" + tabela_md(consulta(
+            f"SELECT {vazios} FROM `{P}.{D}.{nome}`")) + "\n"
+    return out or "_(nenhuma tabela naval_*)_\n"
+
+
 def main() -> None:
     agora = dt.datetime.now(dt.timezone.utc)
     corpo = (
@@ -196,6 +228,7 @@ def main() -> None:
         + secao("8. Colunas das tabelas brutas", colunas)
         + secao("9. Views: validação por consulta", validar_views)
         + secao("9b. UNCTAD: categorias, totais e unicidade", categorias_unctad)
+        + secao("9c. Base naval (Crisher & Souva): esquema e cobertura", naval)
         + secao("10. Bucket por pasta", bucket)
         + secao("11. BigQuery: jobs da conta da coleta (7 dias)", custo)
     )

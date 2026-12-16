@@ -8,6 +8,7 @@ on:
   workflow_run:
     workflows: ["Coleta de dados (bucket + BigQuery)"]
     types: [completed]
+    branches: [main]
 
 permissions:
   contents: write   # grava o relatório em diagnosticos/
