@@ -134,14 +134,30 @@ def codigo_saida(resultados: list[Resultado], problemas: list[str], falhar_em_pa
     return 0
 
 
-def resumo_md(resultados: list[Resultado], problemas: list[str], codigo: int) -> str:
+def escopo(cfg: dict, selecionadas: list[str], resultados: list[Resultado]) -> dict[str, list[str]]:
+    """R08: distingue escopo original, ativas no config, selecionadas, executadas e bem-sucedidas."""
+    return {
+        "escopo original": list(FONTES),
+        "ativas no config": sorted(fontes_ativas(cfg)),
+        "selecionadas nesta execução": selecionadas,
+        "executadas": [r.fonte for r in resultados if r.estado != IGNORADA],
+        "bem-sucedidas": [r.fonte for r in resultados if r.estado == SUCESSO],
+    }
+
+
+def resumo_md(resultados: list[Resultado], problemas: list[str], codigo: int,
+              esc: dict[str, list[str]] | None = None) -> str:
     linhas = [f"## Coleta {RUN_ID}: {'FALHOU' if codigo else 'OK'}", "", "| Fonte | Estado | Detalhes |", "|---|---|---|"]
     for r in resultados:
         linhas.append(f"| {r.fonte} | {r.estado} | {'; '.join(r.detalhes)[:300]} |")
-    ativas = [r for r in resultados if r.estado != IGNORADA]
-    ignoradas = [r.fonte for r in resultados if r.estado == IGNORADA]
-    linhas += ["", f"Completude do escopo original: {len(ativas)} de {len(resultados)} fontes ativas"
-               + (f"; ignoradas: {', '.join(ignoradas)} (sucesso das ativas não valida o escopo completo)" if ignoradas else "")]
+    if esc:
+        total = len(esc["escopo original"])
+        linhas += ["", "| Escopo | Fontes | Quantidade |", "|---|---|---|"]
+        for nome, fontes in esc.items():
+            linhas.append(f"| {nome} | {', '.join(fontes) or '-'} | {len(fontes)} de {total} |")
+        if len(esc["bem-sucedidas"]) < total:
+            linhas += ["", f"Escopo original incompleto: {len(esc['bem-sucedidas'])} de {total} fontes "
+                       "bem-sucedidas. O sucesso desta execução não valida o escopo completo."]
     if problemas:
         linhas += ["", "**Problemas bloqueantes:**"] + [f"- {p}" for p in problemas]
     return "\n".join(linhas) + "\n"
@@ -153,8 +169,8 @@ def main(argv: list[str]) -> int:
     resultados: list[Resultado] = []
     so_views = "--so-views" in argv
     pedidas = [a for a in argv if not a.startswith("--")]
+    escolhidas = [] if so_views else (pedidas or list(FONTES))
     if not so_views:
-        escolhidas = pedidas or list(FONTES)
         for nome in escolhidas:
             fonte = cfg["fontes"][nome]
             if not fonte.get("ativo"):
@@ -185,7 +201,7 @@ def main(argv: list[str]) -> int:
         log.error("manifesto não gravado na nuvem: %s", e)
         codigo = 1
 
-    md = resumo_md(resultados, problemas, codigo)
+    md = resumo_md(resultados, problemas, codigo, None if so_views else escopo(cfg, escolhidas, resultados))
     print(md)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:

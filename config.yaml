@@ -14,8 +14,19 @@ paises: [BRA, GBR, USA, JPN, CHN, WLD]
 
 ano_inicial: 1960
 
-# PARCIAL gera aviso; com true, também faz a execução falhar.
-falhar_em_parcial: false
+# PARCIAL gera aviso; com true, também faz a execução falhar (R09: true para a coleta qualificada M10).
+falhar_em_parcial: true
+
+# Proteção das tabelas (R02, R06): chaves analíticas completas, incluindo o ano.
+# Antes da promoção: chaves únicas na carga nova e nenhuma combinação da tabela atual
+# ausente na nova. Exceções só com justificativa escrita (revisão legítima da fonte),
+# no formato  excecoes: {tabela: "motivo, data e referência"}.
+promocao:
+  chaves:
+    wdi: [pais_iso3, indicador, ano]
+    unctad_merchantfleet: [year, economy, shiptype]
+    unctad_fleetbeneficialowners: [year, flagofregistration, beneficialownership]
+  excecoes: {}
 
 fontes:
   wdi:

@@ -127,7 +127,7 @@ def test_eng03_tabela_nova_e_promovida():
 
 def test_eng03_carga_que_perde_anos_nao_substitui():
     ok, motivo = comum.decidir_promocao(Cobertura(500, {2020, 2021}), Cobertura(800, set(range(2010, 2022))))
-    assert ok is False and "perderia anos" in motivo
+    assert ok is False and "anos perdidos" in motivo
 
 
 def test_eng03_carga_menor_nao_substitui():
@@ -357,7 +357,123 @@ def test_validar_sql_encadeia_views_em_tabelas_temporarias():
     assert "03_brasil_navegacao.sql" in ignoradas  # ANTAQ inativa
 
 
-def test_r01_resumo_informa_completude_do_escopo():
-    rs = [Resultado("wdi", SUCESSO), Resultado("antaq", IGNORADA, ["bloqueada"])]
-    md = executar.resumo_md(rs, [], 0)
-    assert "1 de 2 fontes ativas" in md and "ignoradas: antaq" in md
+def test_r01_r08_resumo_distingue_escopos_em_coleta_seletiva():
+    rs = [Resultado("wdi", SUCESSO)]
+    esc = executar.escopo(CFG, ["wdi"], rs)
+    md = executar.resumo_md(rs, [], 0, esc)
+    assert "| escopo original | wdi, unctad, antaq, crisher_souva | 4 de 4 |" in md
+    assert "| selecionadas nesta execução | wdi | 1 de 4 |" in md
+    assert "Escopo original incompleto: 1 de 4" in md
+    assert "antaq" not in esc["ativas no config"]
+
+
+# ------------------------------------------------ R02 e R06: promoção pelas chaves analíticas
+
+def test_r02_combinacao_de_chave_perdida_bloqueia_mesmo_com_poucas_linhas():
+    # perder um país inteiro (menos de 5% das linhas) passava na regra antiga
+    ok, motivo = comum.decidir_promocao(Cobertura(980, {2020}), Cobertura(1000, {2020}), chaves_perdidas=20)
+    assert ok is False and "combinações de chave" in motivo
+
+
+def test_r02_excecao_justificada_permite_e_fica_registrada():
+    ok, motivo = comum.decidir_promocao(Cobertura(980, {2020}), Cobertura(1000, {2020}), chaves_perdidas=20,
+                                        excecao="revisão da fonte em 2027-01, nota oficial X")
+    assert ok is True and motivo.startswith("EXCEÇÃO JUSTIFICADA")
+
+
+def test_r06_duplicatas_impedem_promocao_mesmo_sem_tabela_atual():
+    ok, motivo = comum.decidir_promocao(Cobertura(10, {2020}), None, duplicatas=3)
+    assert ok is False and "duplicatas" in motivo
+
+
+class _BQPromocao:
+    """BigQuery falso para carregar_protegido: registra a ordem das operações."""
+    def __init__(self, duplicatas=0, perdidas=0, existe=True):
+        self.ops, self.dup, self.perd, self.existe = [], duplicatas, perdidas, existe
+
+    def load_table_from_uri(self, uris, destino, job_config=None):
+        self.ops.append(("load", destino))
+        return type("J", (), {"result": lambda s: None})()
+
+    def get_table(self, nome):
+        from google.api_core.exceptions import NotFound
+        if "_staging_" not in nome and not self.existe:
+            raise NotFound("x")
+        return type("T", (), {"num_rows": 100, "schema": []})()
+
+    def query(self, sql):
+        self.ops.append(("query", "EXCEPT" if "EXCEPT" in sql else "dup"))
+        n = self.perd if "EXCEPT" in sql else self.dup
+        return type("J", (), {"result": lambda s: [{"n": n}]})()
+
+    def copy_table(self, origem, destino, job_config=None):
+        self.ops.append(("copy", destino))
+        return type("J", (), {"result": lambda s: None})()
+
+    def delete_table(self, nome, not_found_ok=False):
+        self.ops.append(("delete", nome))
+
+
+def _carregar(monkeypatch, bq):
+    monkeypatch.setattr(comum, "modo_local", lambda: False)
+    monkeypatch.setattr(comum, "_bq", lambda cfg: bq)
+    return comum.carregar_protegido(CFG, ["gs://b/x"], "wdi", formato="NEWLINE_DELIMITED_JSON", coluna_ano="ano")
+
+
+def test_r06_controle_de_duplicatas_roda_antes_da_promocao(monkeypatch):
+    bq = _BQPromocao(duplicatas=5)
+    promovida, motivo, _ = _carregar(monkeypatch, bq)
+    assert promovida is False and "duplicatas" in motivo
+    assert not any(op == "copy" for op, _ in bq.ops)
+    assert bq.ops[-1][0] == "delete"  # provisória sempre apagada
+
+
+def test_r02_chaves_perdidas_no_bigquery_impedem_promocao(monkeypatch):
+    bq = _BQPromocao(perdidas=7)
+    promovida, motivo, _ = _carregar(monkeypatch, bq)
+    assert promovida is False and "7 combinações" in motivo
+
+
+def test_r02_carga_integra_e_promovida_apos_os_controles(monkeypatch):
+    bq = _BQPromocao()
+    promovida, _, _ = _carregar(monkeypatch, bq)
+    tipos = [op for op, _ in bq.ops]
+    assert promovida is True and tipos.index("query") < tipos.index("copy")
+
+
+def test_r02_chaves_configuradas_para_as_tabelas_principais():
+    ch = CFG["promocao"]["chaves"]
+    assert ch["wdi"] == ["pais_iso3", "indicador", "ano"]
+    assert "year" in ch["unctad_merchantfleet"] and "year" in ch["unctad_fleetbeneficialowners"]
+
+
+# ------------------------------------------------ R04, R05, R07, R09
+
+def test_r04_sanitiza_credenciais_em_urls_e_mensagens():
+    t = comum.sanitizar("erro em https://user:senha@host/x?a=1&token=abc123&key=zzz Bearer eyJhbGci.x")
+    assert "senha" not in t and "abc123" not in t and "zzz" not in t and "eyJhbGci" not in t
+    assert "a=1" in t
+
+
+def test_r04_manifesto_publicado_sai_sanitizado(tmp_path):
+    m = comum.Manifesto()
+    m.falha("t", "https://api.exemplo/x?api_key=SEGREDO", "falhou com token=SEGREDO2")
+    texto = m.salvar(tmp_path / "m.jsonl").read_text()
+    assert "SEGREDO" not in texto
+
+
+def test_r05_run_id_distingue_reexecucoes_e_sha_completo():
+    import subprocess
+    env = {**__import__("os").environ, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_SHA": "a" * 40}
+    out = subprocess.run([sys.executable, "-c", "import comum;print(comum.RUN_ID, comum.GIT_SHA)"],
+                         cwd=RAIZ / "coleta", env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["123-2", "a" * 40]
+
+
+def test_r07_tabela_provisoria_isolada_por_execucao():
+    nome = comum.nome_provisoria("wdi")
+    assert nome.startswith("_staging_wdi_") and re.sub(r"[^0-9A-Za-z_]", "_", comum.RUN_ID) in nome
+
+
+def test_r09_coleta_qualificada_falha_em_parcial():
+    assert CFG["falhar_em_parcial"] is True

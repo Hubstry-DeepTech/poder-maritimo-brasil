@@ -30,8 +30,10 @@ TMP = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "poder-maritimo"
 TMP.mkdir(parents=True, exist_ok=True)
 
 INICIO = dt.datetime.now(dt.timezone.utc)
-RUN_ID = os.environ.get("GITHUB_RUN_ID") or INICIO.strftime("local-%Y%m%dT%H%M%SZ")
-GIT_SHA = os.environ.get("GITHUB_SHA", "local")[:12]
+# R05: reexecuções do mesmo run do GitHub têm GITHUB_RUN_ATTEMPT diferente.
+RUN_ID = (f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
+          if os.environ.get("GITHUB_RUN_ID") else INICIO.strftime("local-%Y%m%dT%H%M%SZ"))
+GIT_SHA = os.environ.get("GITHUB_SHA", "local")  # SHA completo
 
 log = logging.getLogger("coleta")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -143,6 +145,21 @@ def colunas_unicas(nomes: list[str]) -> list[str]:
     return saida
 
 
+_SEGREDO = re.compile(r"(\b(?:key|api_key|apikey|token|access_token|sig|signature|auth|password|secret)=)[^&#\s\"']+", re.I)
+_USUARIO = re.compile(r"(https?://)[^/@\s]+@")
+_BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/-]+=*", re.I)
+
+
+def sanitizar(texto: str | None, limite: int = 500) -> str | None:
+    """R04: remove credenciais de URLs e mensagens antes de publicar o manifesto."""
+    if texto is None:
+        return None
+    t = _USUARIO.sub(r"\1***@", str(texto))
+    t = _SEGREDO.sub(r"\1***", t)
+    t = _BEARER.sub(r"\1***", t)
+    return t[:limite]
+
+
 class Manifesto:
     CAMPOS = ["execucao", "run_id", "git_commit", "fonte", "estado", "url", "arquivo", "bytes",
               "sha256", "uri_bruto", "tabela", "linhas", "cobertura_ini", "cobertura_fim",
@@ -180,6 +197,8 @@ class Manifesto:
         with open(caminho, "w", encoding="utf-8") as f:
             for item in self.itens:
                 linha = {k: (None if item.get(k) is None else str(item[k])) for k in self.CAMPOS}
+                linha["url"] = sanitizar(linha["url"])
+                linha["obs"] = sanitizar(linha["obs"])
                 f.write(json.dumps(linha, ensure_ascii=False) + "\n")
         return caminho
 
@@ -255,23 +274,35 @@ class Cobertura:
         return max(self.anos) if self.anos else None
 
 
-def decidir_promocao(nova: Cobertura, atual: Cobertura | None, tolerancia: float = 0.95) -> tuple[bool, str]:
+def decidir_promocao(nova: Cobertura, atual: Cobertura | None, *, chaves_perdidas: int = 0,
+                     duplicatas: int = 0, excecao: str | None = None,
+                     tolerancia: float = 0.95) -> tuple[bool, str]:
     """Regra de proteção: a carga nova só substitui a atual se não reduzir a cobertura.
 
-    - sem tabela atual: promove;
+    - duplicatas nas chaves analíticas da carga nova: nunca promove (R06);
     - carga nova vazia: não promove;
-    - anos da atual que somem na nova: não promove;
-    - linhas abaixo de `tolerancia` x atual: não promove.
+    - sem tabela atual: promove;
+    - combinações de chave da atual ausentes na nova (R02), anos perdidos ou linhas
+      abaixo de `tolerancia` x atual: não promove, salvo exceção justificada no config.
     """
+    if duplicatas:
+        return False, f"carga nova com {duplicatas} duplicatas nas chaves analíticas"
     if nova.linhas == 0:
         return False, "carga nova vazia"
     if atual is None:
         return True, "tabela nova"
+    perdas = []
+    if chaves_perdidas:
+        perdas.append(f"{chaves_perdidas} combinações de chave da tabela atual ausentes na nova")
     perdidos = atual.anos - nova.anos
     if perdidos:
-        return False, f"carga nova perderia anos {sorted(perdidos)[:10]}"
+        perdas.append(f"anos perdidos {sorted(perdidos)[:10]}")
     if nova.linhas < tolerancia * atual.linhas:
-        return False, f"carga nova com {nova.linhas} linhas, abaixo de {tolerancia:.0%} das {atual.linhas} atuais"
+        perdas.append(f"{nova.linhas} linhas, abaixo de {tolerancia:.0%} das {atual.linhas} atuais")
+    if perdas and excecao:
+        return True, f"EXCEÇÃO JUSTIFICADA ({excecao}): " + "; ".join(perdas)
+    if perdas:
+        return False, "; ".join(perdas)
     return True, "cobertura mantida ou ampliada"
 
 
@@ -288,29 +319,57 @@ def _cobertura(bq, tabela_fq: str, coluna_ano: str | None) -> Cobertura | None:
     return Cobertura(linhas=t.num_rows or 0, anos=anos)
 
 
+def sql_chave(chaves: list[str]) -> str:
+    return "TO_JSON_STRING(STRUCT(" + ", ".join(f"CAST({c} AS STRING) AS {c}" for c in chaves) + "))"
+
+
+def nome_provisoria(tabela: str) -> str:
+    """R07: tabela provisória isolada por execução."""
+    return f"_staging_{tabela}_{re.sub(r'[^0-9A-Za-z_]', '_', RUN_ID)}"
+
+
 def carregar_protegido(cfg: dict, uris: list[str], tabela: str, *, formato: str = "CSV",
                        esquema: list[str] | None = None, delimitador: str = ",",
-                       coluna_ano: str | None = None) -> tuple[bool, str, Cobertura | None]:
-    """Carrega numa tabela provisória e só promove à final se a cobertura não diminuir.
+                       coluna_ano: str | None = None,
+                       chaves: list[str] | None = None) -> tuple[bool, str, Cobertura | None]:
+    """Carrega numa tabela provisória, valida e só então promove à final.
 
+    Antes da promoção: unicidade das chaves analíticas (R06) e preservação das
+    combinações de chave da tabela atual (R02). `chaves` vem do argumento ou de
+    `promocao.chaves.<tabela>` no config; exceções em `promocao.excecoes.<tabela>`.
     Devolve (promovida, motivo, cobertura_nova).
     """
     if modo_local():
         log.info("[local] carregaria %d arquivo(s) em %s (protegido)", len(uris), tabela)
         return True, "modo local", None
     from google.cloud import bigquery
+    prom = cfg.get("promocao", {})
+    chaves = chaves or prom.get("chaves", {}).get(tabela)
+    excecao = prom.get("excecoes", {}).get(tabela)
     bq = _bq(cfg)
     base = f"{cfg['gcp']['projeto']}.{cfg['gcp']['dataset']}"
-    provisoria, final = f"{base}._staging_{tabela}", f"{base}.{tabela}"
-    bq.load_table_from_uri(uris, provisoria,
-                           job_config=_job_config(formato, esquema, delimitador, "WRITE_TRUNCATE")).result()
-    nova = _cobertura(bq, provisoria, coluna_ano)
-    atual = _cobertura(bq, final, coluna_ano)
-    promover, motivo = decidir_promocao(nova, atual)
-    if promover:
-        bq.copy_table(provisoria, final, job_config=bigquery.CopyJobConfig(
-            write_disposition="WRITE_TRUNCATE")).result()
-    bq.delete_table(provisoria, not_found_ok=True)
+    provisoria, final = f"{base}.{nome_provisoria(tabela)}", f"{base}.{tabela}"
+    try:
+        bq.load_table_from_uri(uris, provisoria,
+                               job_config=_job_config(formato, esquema, delimitador, "WRITE_TRUNCATE")).result()
+        nova = _cobertura(bq, provisoria, coluna_ano)
+        atual = _cobertura(bq, final, coluna_ano)
+        duplicatas = perdidas = 0
+        if chaves:
+            k = sql_chave(chaves)
+            duplicatas = list(bq.query(
+                f"SELECT COUNT(*) - COUNT(DISTINCT {k}) AS n FROM `{provisoria}`").result())[0]["n"]
+            if atual is not None:
+                perdidas = list(bq.query(
+                    f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT {k} AS c FROM `{final}` "
+                    f"EXCEPT DISTINCT SELECT DISTINCT {k} AS c FROM `{provisoria}`)").result())[0]["n"]
+        promover, motivo = decidir_promocao(nova, atual, chaves_perdidas=perdidas,
+                                            duplicatas=duplicatas, excecao=excecao)
+        if promover:
+            bq.copy_table(provisoria, final, job_config=bigquery.CopyJobConfig(
+                write_disposition="WRITE_TRUNCATE")).result()
+    finally:
+        bq.delete_table(provisoria, not_found_ok=True)
     log.info("tabela %s: %s (%s)", final, "promovida" if promover else "MANTIDA", motivo)
     return promover, motivo, nova
 

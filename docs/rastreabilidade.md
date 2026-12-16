@@ -4,7 +4,7 @@ Correspondência entre os achados das auditorias (GPT e Gemini, dezembro de 2026
 
 ## Política de estados e de saída
 
-Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com motivo registrado). A execução termina com código 1 se alguma fonte ativa terminar em FALHA, se uma view obrigatória falhar ou vier vazia, ou se um controle de qualidade encontrar violação. PARCIAL gera aviso; com `falhar_em_parcial: true` no `config.yaml`, também faz a execução falhar.
+Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com motivo registrado). A execução termina com código 1 se alguma fonte ativa terminar em FALHA ou PARCIAL (`falhar_em_parcial: true`, R09), se uma view obrigatória falhar ou vier vazia, ou se um controle de qualidade encontrar violação. O resumo distingue escopo original, fontes ativas, selecionadas, executadas e bem-sucedidas (R08).
 
 ## Engenharia
 
@@ -25,6 +25,25 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 | GPT 4.4 | Crisher & Souva: só `.csv` era carregado | Conversão de `.dta`, `.tab`, `.tsv`; versão do conjunto no manifesto | `test_crisher_*` | Diagnóstico 16/12: dois `.dta` baixados e não carregados (antes) |
 | GPT 4.1 | Paginação e respostas vazias do WDI | Rejeição de resposta paginada, de erro ou vazia | `test_wdi_*` (3) | Diagnóstico 16/12: 11 indicadores, sem duplicatas |
 
+## Complemento de aceite (parecer do GPT sobre a branch)
+
+| Achado | Problema | Correção | Teste(s) |
+|---|---|---|---|
+| R01 / R08 | Completude do escopo mal calculada em coletas seletivas | Tabela de escopo: original, ativas no config, selecionadas, executadas e bem-sucedidas | `test_r01_r08_*` |
+| R02 | Promoção protegia só anos e contagem global | Chaves analíticas completas por tabela (`promocao.chaves` no config); nenhuma combinação da tabela atual pode sumir; exceções só com justificativa escrita (`promocao.excecoes`), registrada no motivo | `test_r02_*` (5) |
+| R04 | Manifesto público podia expor credenciais | `sanitizar()` em URLs e mensagens: usuário e senha em URL, parâmetros como `token=` e `key=`, cabeçalhos `Bearer` | `test_r04_*` (2) |
+| R05 | Reexecução reaproveitava o mesmo `RUN_ID` | `RUN_ID = GITHUB_RUN_ID-GITHUB_RUN_ATTEMPT`; SHA completo do commit | `test_r05_*` |
+| R06 | Controles depois da promoção | Unicidade das chaves verificada na tabela provisória, antes da promoção; provisória sempre apagada | `test_r06_*` (2) |
+| R07 | Tabela provisória sem isolamento | Nome `_staging_<tabela>_<RUN_ID>` | `test_r07_*` |
+| R09 | Política permissiva para PARCIAL | `falhar_em_parcial: true` | `test_r09_*` |
+| R10 | CI usa a conta da coleta | Verificação documentada abaixo; alternativa de menor privilégio proposta | — |
+
+### R10: permissões efetivas da conta usada no CI
+
+A conta `poder-maritimo-coleta` recebeu, pelo `infra/configurar_gcp.sh`: `roles/storage.objectAdmin` só no bucket do projeto; `roles/bigquery.jobUser` no projeto; papel WRITER só no dataset `poder_maritimo`. Ela não lista jobs nem acessa outros datasets ou buckets. A federação de identidade aceita apenas tokens do GitHub cujo dono seja `Hubstry-DeepTech` e que venham deste repositório. Execuções de *forks* não recebem o token. Branches deste repositório só podem ser criadas por quem tem escrita nele.
+
+O job de validação das views usa só tabelas temporárias de sessão. Mesmo assim, a credencial dele permitiria escrever no dataset. A alternativa de menor privilégio é uma conta própria para o CI, com papel READER no dataset e `roles/bigquery.jobUser` no projeto. Ela exige um comando do administrador no Cloud Shell e não muda a arquitetura. Fica como recomendação, a decidir pelo autor.
+
 ## Dados e ciência
 
 | Achado | Problema | Correção | Teste(s) | Evidência |
@@ -44,7 +63,7 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 ## Pendências declaradas (não resolvidas nesta sprint)
 
 - **ANTAQ bloqueada**: servidor de download sem resolução de DNS em 16/12/2026. Fonte desativada no `config.yaml` com o motivo; volta quando houver endereço oficial.
-- **Views do poder naval**: dependem do esquema das tabelas `naval_*`, que só existirá após a próxima coleta.
+- **Views do poder naval e chaves de promoção das tabelas `naval_*`**: dependem do esquema dessas tabelas, que só existirá após a próxima coleta. Até lá, elas são protegidas por anos e linhas, não por chaves.
 - **Richmond (M08)**: operacionalização posterior, fundamentada nas passagens já examinadas de Mahan e Richmond.
 - **Escopo incompleto**: com a ANTAQ desativada, uma execução verde valida só as três fontes ativas, não o escopo original de quatro. O resumo de cada execução informa essa completude.
 - **Licenças específicas (M09)**: termos da ANTAQ e da coleção Crisher & Souva a confirmar.
@@ -55,7 +74,7 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 | Critério | Situação |
 |---|---|
 | Falhas parciais não produzem falso sucesso | Implementado e testado |
-| Coletas incompletas não substituem bases válidas | Implementado e testado |
+| Coletas incompletas não substituem bases válidas | Implementado e testado, por chaves analíticas (R02) e com controles antes da promoção (R06) |
 | Arquivos originais preservados | Implementado e testado (WDI); demais fontes já enviavam |
 | Stata processado e testado | Implementado e testado |
 | Manifestos vinculados às execuções | Implementado e testado |
