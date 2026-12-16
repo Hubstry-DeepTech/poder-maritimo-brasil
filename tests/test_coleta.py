@@ -33,12 +33,20 @@ def test_registros_wdi():
     assert list(wdi.registros_wdi([{"message": "erro"}], "X", "x")) == []
 
 
-def test_links_carga():
+def test_links_arquivos():
     html = '<a href="../txt/2023Carga.zip">c</a><a href="../txt/2023Atracacao.zip">a</a>' \
+           '<a href="../txt/2023TemposAtracacao.zip">t</a>' \
            "<a href='https://x.gov.br/ea/txt/2010Carga.zip'>c</a>"
-    links = antaq.links_carga(html, "https://web3.antaq.gov.br/ea/sense/download.html")
-    assert links == {2023: "https://web3.antaq.gov.br/ea/txt/2023Carga.zip",
-                     2010: "https://x.gov.br/ea/txt/2010Carga.zip"}
+    base = "https://web3.antaq.gov.br/ea/sense/download.html"
+    assert antaq.links_arquivos(html, base, "Carga") == {
+        2023: "https://web3.antaq.gov.br/ea/txt/2023Carga.zip",
+        2010: "https://x.gov.br/ea/txt/2010Carga.zip"}
+    # "Atracacao" não pode capturar "TemposAtracacao", e vice-versa
+    assert antaq.links_arquivos(html, base, "Atracacao") == {
+        2023: "https://web3.antaq.gov.br/ea/txt/2023Atracacao.zip"}
+    assert antaq.links_arquivos(html, base, "TemposAtracacao") == {
+        2023: "https://web3.antaq.gov.br/ea/txt/2023TemposAtracacao.zip"}
+    assert "antaq_" + comum.nome_coluna("Carga") == "antaq_carga"
 
 
 def test_reescrever_antaq(tmp_path):

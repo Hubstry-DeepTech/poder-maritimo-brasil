@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | Banco Mundial, WDI (World Development Indicators, Indicadores de Desenvolvimento Mundial) | Comércio, conectividade marítima, peso do frete, gasto militar, população, território | 1960 em diante | CC BY 4.0 | `wdi` | API estável |
 | UNCTADstat | Frota mercante por bandeira e por país do proprietário efetivo | 1980 em diante (bandeira); 2014 em diante (propriedade) | CC BY 3.0 IGO | `unctad_*` | Endereço da coleção em massa a confirmar na 1ª execução |
-| ANTAQ, Estatístico Aquaviário | Carga por tipo de navegação (longo curso, cabotagem, interior) | 2010 em diante | Dados abertos federais | `antaq_carga` | Links lidos da página oficial de download |
+| ANTAQ, Estatístico Aquaviário | Carga por tipo de navegação (longo curso, cabotagem, interior); atracações por porto e terminal; tempos de espera, operação e estadia | 2010 em diante | Dados abertos federais | `antaq_carga`, `antaq_atracacao`, `antaq_temposatracacao` | Links lidos da página oficial de download |
 | Crisher & Souva, Power at Sea 2.0 | Tonelagem de navios de guerra por país e ano | 1865-2025 | Termos do Harvard Dataverse; citação obrigatória | `naval_*` | API do Dataverse estável |
 
 ## Citações
@@ -17,6 +17,7 @@
 ## Lacunas conhecidas (próximas rodadas)
 
 - **Afretamento de navios estrangeiros por empresas brasileiras.** A base de afretamento da ANTAQ mede diretamente a dependência de frotas estrangeiras. O endereço de download ainda não foi mapeado.
+- **View de gargalos portuários.** Os tempos de espera por porto e ano (Atracacao + TemposAtracacao) ganham view depois da primeira coleta. Essa view é a base empírica de um futuro comparador entre rodovia e cabotagem.
 - **Views da UNCTAD e da Crisher-Souva.** As tabelas brutas entram com todas as colunas como texto. As views comparativas serão escritas depois da primeira coleta, com o esquema real à vista.
 - **Séries históricas da marinha mercante brasileira antes de 1980.** Exigem fontes documentais (anuários do IBGE, relatórios do Ministério dos Transportes) e digitalização.
 

@@ -46,6 +46,10 @@ fontes:
     # Estatístico Aquaviário da ANTAQ: tabela de carga, por ano.
     pagina_download: https://web3.antaq.gov.br/ea/sense/download.html
     anos: [2010, 2025]
+    # Tabelas anuais do portal. Carga: tipo de navegação e peso.
+    # Atracacao: porto, terminal e data de cada atracação.
+    # TemposAtracacao: espera, operação e estadia (gargalos portuários).
+    tabelas: [Carga, Atracacao, TemposAtracacao]
 
   crisher_souva:
     ativo: true
