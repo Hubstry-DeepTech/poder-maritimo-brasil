@@ -178,6 +178,9 @@ def main(argv: list[str]) -> int:
         return 2
     cfg = carregar_config()
     manifesto = Manifesto()
+    from ambiente import versoes
+    v = versoes()
+    manifesto.evento("ambiente", SUCESSO, "; ".join(f"{k}={val}" for k, val in v.items()))
     resultados: list[Resultado] = []
     so_views = "--so-views" in argv
     pedidas = [a for a in argv if not a.startswith("--")]
