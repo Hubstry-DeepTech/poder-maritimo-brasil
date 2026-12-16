@@ -60,10 +60,20 @@ O job de validação das views usa só tabelas temporárias de sessão. Mesmo as
 | SQL-03 | `WLD` como sexta observação | `nacional = FALSE` na `dim_paises` | — | — |
 | Novo | Brasil não detalhado como bandeira na tabela de propriedade | `v_bandeira_vs_propriedade` cruza as duas tabelas; NULL quando a bandeira não é detalhada | — | Diagnóstico 16/12 (15:24) |
 
+## Encerramento da engenharia: PMB-M10-CLOSURE-01
+
+| Item | Problema | Correção | Teste(s) | Evidência |
+|---|---|---|---|---|
+| C01 | Sem view do poder naval | `v_poder_naval` (tabela principal, 5 países); COW e ano só aceitos se inteiros (fracionário vira NULL e sai da junção); NULL preservado; tabela auxiliar do modelo fora | `test_c01_*` (2) | Contagem publicada como anotação no CI da branch |
+| C02 | Base naval protegida só por anos e linhas | Chave `[cowcode, year]` em `promocao.chaves`; controles de unicidade em `v_poder_naval` e de códigos fracionários | `test_c02_*` | — |
+| C03 | Motivo da promoção só no log | Evento PROMOVIDA ou REJEITADA no manifesto, com chaves usadas, duplicatas, combinações perdidas e linhas nova e atual | `test_c03_*` (2) | Próximo manifesto de coleta |
+| C04 | Diagnóstico não disparava depois da coleta manual | Diagnóstico como etapa final da coleta (`if: always()`, `continue-on-error: true`), sem alterar o resultado do job; gatilho `workflow_run` removido | `test_c04_*` | Próxima coleta |
+| C05 | Contagem errada no relatório M10; diagnóstico contava sucessos como falhas | Relatório corrigido para 31 registros; diagnóstico lê o campo `estado` (registros antigos marcados como legado) | `test_c05_*` (2) | — |
+
 ## Pendências declaradas (não resolvidas nesta sprint)
 
 - **ANTAQ bloqueada**: servidor de download sem resolução de DNS em 16/12/2026. Fonte desativada no `config.yaml` com o motivo; volta quando houver endereço oficial.
-- **Views do poder naval e chaves de promoção das tabelas `naval_*`**: dependem do esquema dessas tabelas, que só existirá após a próxima coleta. Até lá, elas são protegidas por anos e linhas, não por chaves.
+- **Base naval**: view e chave implementadas no PMB-M10-CLOSURE-01. Definições, unidades e metodologia dos autores ainda precisam de qualificação científica antes das comparações.
 - **Richmond (M08)**: operacionalização posterior, fundamentada nas passagens já examinadas de Mahan e Richmond.
 - **Escopo incompleto**: com a ANTAQ desativada, uma execução verde valida só as três fontes ativas, não o escopo original de quatro. O resumo de cada execução informa essa completude.
 - **Licenças específicas (M09)**: termos da ANTAQ e da coleção Crisher & Souva a confirmar.

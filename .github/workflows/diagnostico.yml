@@ -1,14 +1,13 @@
-name: Diagnóstico da coleta (somente leitura)
+name: Diagnóstico da coleta (somente leitura, sob demanda)
+
+# Após cada coleta, o diagnóstico roda como etapa final do workflow de coleta (C04).
+# Este workflow fica para execução manual e para mudanças no próprio diagnóstico.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: ["diagnostico/**", ".github/workflows/diagnostico.yml"]
-  workflow_run:
-    workflows: ["Coleta de dados (bucket + BigQuery)"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: write   # grava o relatório em diagnosticos/

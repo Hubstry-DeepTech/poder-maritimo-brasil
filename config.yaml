@@ -26,6 +26,9 @@ promocao:
     wdi: [pais_iso3, indicador, ano]
     unctad_merchantfleet: [year, economy, shiptype]
     unctad_fleetbeneficialowners: [year, flagofregistration, beneficialownership]
+    # C02: chave aprovada após a M10. Os dois campos vêm do Stata como decimais ("140.0");
+    # a conversão é sempre a mesma (pandas -> CSV), então a comparação entre cargas é consistente.
+    naval_poweratsea_v2_data_1865_2025: [cowcode, year]
   excecoes: {}
 
 fontes:

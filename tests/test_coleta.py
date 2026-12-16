@@ -477,3 +477,65 @@ def test_r07_tabela_provisoria_isolada_por_execucao():
 
 def test_r09_coleta_qualificada_falha_em_parcial():
     assert CFG["falhar_em_parcial"] is True
+
+
+# ------------------------------------------------ PMB-M10-CLOSURE-01
+
+def test_c01_view_naval_rejeita_fracionarios_e_usa_tabela_principal():
+    s = SQL["07_poder_naval.sql"]
+    assert "naval_poweratsea_v2_data_1865_2025" in s and "surmodel" not in s.split("CREATE", 1)[1]
+    assert "cow_f = TRUNC(cow_f)" in s and "ano_f = TRUNC(ano_f)" in s
+    assert "d.cow = b.cow AND d.nacional" in s
+    assert re.search(r"^--\s*requer:\s*crisher_souva", s, flags=re.M)
+
+
+def test_c01_view_naval_entra_na_validacao_encadeada():
+    import validar_sql
+    _, definidas, _ = validar_sql.montar_script(CFG)
+    assert definidas.index("dim_paises") < definidas.index("v_poder_naval")
+
+
+def test_c02_chave_da_base_naval_e_controles():
+    assert CFG["promocao"]["chaves"]["naval_poweratsea_v2_data_1865_2025"] == ["cowcode", "year"]
+    nomes = [c[0] for c in executar.CONTROLES]
+    assert any("v_poder_naval" in n for n in nomes) and any("fracionários" in n for n in nomes)
+
+
+def test_c03_decisao_de_promocao_vai_ao_manifesto(monkeypatch):
+    bq = _BQPromocao(perdidas=2)
+    monkeypatch.setattr(comum, "modo_local", lambda: False)
+    monkeypatch.setattr(comum, "_bq", lambda cfg: bq)
+    m = comum.Manifesto()
+    comum.carregar_protegido(CFG, ["gs://b/x"], "wdi", formato="NEWLINE_DELIMITED_JSON",
+                             coluna_ano="ano", manifesto=m, fonte="wdi")
+    ev = m.itens[-1]
+    assert ev["estado"] == "REJEITADA" and ev["tabela"] == "wdi"
+    assert "duplicatas=0" in ev["obs"] and "chaves_perdidas=2" in ev["obs"] and "pais_iso3,indicador,ano" in ev["obs"]
+
+
+def test_c03_todas_as_fontes_passam_o_manifesto_na_promocao():
+    for f in ["wdi", "unctad", "antaq", "crisher_souva"]:
+        texto = (RAIZ / "coleta" / f"{f}.py").read_text(encoding="utf-8")
+        assert f'manifesto=manifesto, fonte="{f}"' in texto, f
+
+
+def test_c04_diagnostico_e_etapa_final_da_coleta_sem_mascarar_saida():
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/coleta.yml", encoding="utf-8"))
+    passos = wf["jobs"]["coleta"]["steps"]
+    i_col = next(i for i, p in enumerate(passos) if p.get("id") == "coleta")
+    diag = next(p for p in passos if "diagnostico.py" in str(p.get("run", "")))
+    assert passos.index(diag) > i_col
+    assert diag.get("if") == "always()" and diag.get("continue-on-error") is True
+    assert "continue-on-error" not in passos[i_col]
+
+
+def test_c05_diagnostico_usa_o_campo_estado():
+    texto = (RAIZ / "diagnostico" / "diagnostico.py").read_text(encoding="utf-8")
+    assert "COALESCE(estado" in texto and "'PARCIAL', 'REJEITADA'" in texto
+    assert "WHERE sha256 IS NULL AND execucao" not in texto  # critério antigo, que contava sucessos como falhas
+
+
+def test_c05_contagem_do_manifesto_m10():
+    linhas = (RAIZ / "manifestos" / "49838291190-1.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(linhas) == 31
+    assert "31 registros" in (RAIZ / "docs" / "relatorio-m10.md").read_text(encoding="utf-8")

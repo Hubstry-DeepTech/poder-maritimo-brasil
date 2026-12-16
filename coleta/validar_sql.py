@@ -56,6 +56,8 @@ def main() -> int:
     vazias = []
     for r in linhas:
         print(f"| {r['view']} | {r['linhas']} |")
+        # Anotação pública (legível pela API do GitHub sem login): evidência da contagem.
+        print(f"::notice title=view {r['view']}::{r['view']}: {r['linhas']} linhas")
         if r["linhas"] == 0:
             vazias.append(r["view"])
     for i in ignoradas:

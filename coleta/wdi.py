@@ -73,7 +73,8 @@ def coletar(cfg: dict, manifesto) -> Resultado:
     arq = gravar_jsonl_gz(linhas, TMP / "wdi.jsonl.gz")
     uri = enviar_bucket(cfg, arq, "tratado/wdi")
     promovida, motivo, _ = carregar_protegido(cfg, [uri], "wdi", formato="NEWLINE_DELIMITED_JSON",
-                                              coluna_ano="ano")
+                                              coluna_ano="ano",
+            manifesto=manifesto, fonte="wdi")
     if not promovida:
         res.rebaixar(PARCIAL, f"tabela wdi mantida: {motivo}")
     return res
