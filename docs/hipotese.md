@@ -48,7 +48,7 @@ A view `v_brasil_navegacao` foi concebida para examinar a participação da cabo
 ## 5. Referências
 
 - MAHAN, Alfred Thayer. *The Influence of Sea Power upon History, 1660-1783*. Boston: Little, Brown and Company, 1890.
-- RICHMOND, Herbert. *Statesmen and Sea Power*. Oxford: Clarendon Press, 1946. Nota: o exemplar digitalizado da Digital Library of India (archive.org, in.ernet.dli.2015.84290) traz 1927 nos metadados; a data deve ser conferida na folha de rosto do exemplar consultado.
+- RICHMOND, Herbert. *Statesmen and Sea Power*. Oxford: Clarendon Press, 1946. Reimpressão com correções, 1947. Os metadados do exemplar digitalizado na Digital Library of India (archive.org, in.ernet.dli.2015.84290) indicam 1927, mas prevalece a folha de rosto do exemplar consultado.
 - CRISHER, Brian Benjamin; SOUVA, Mark. Power at Sea 2.0: Naval Power Data 1865-2025. *International Interactions*, 2026. Dados disponíveis em: <https://doi.org/10.7910/DVN/CW50N0>. A versão coletada fica registrada no manifesto de cada execução.
 
 ## 6. Como contestar este trabalho
