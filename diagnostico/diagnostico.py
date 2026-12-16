@@ -47,23 +47,36 @@ def tabelas() -> str:
         f"TIMESTAMP_MILLIS(last_modified_time) AS modificada FROM `{P}.{D}.__TABLES__` ORDER BY table_id"))
 
 
+# C05: estados vêm do campo `estado`; registros antigos (sem o campo) são inferidos e marcados como legado.
+ESTADO = "COALESCE(estado, IF(sha256 IS NULL, 'FALHA (legado)', 'BAIXADO'))"
+
+
 def manifesto() -> str:
     return tabela_md(consulta(
-        f"SELECT execucao, fonte, COUNTIF(sha256 IS NOT NULL) AS arquivos, COUNTIF(sha256 IS NULL) AS falhas, "
+        f"SELECT execucao, fonte, {ESTADO} AS estado, COUNT(*) AS registros, "
         f"ROUND(SUM(SAFE_CAST(bytes AS INT64))/1e6,1) AS mb FROM `{P}.{D}.manifesto` "
-        f"GROUP BY execucao, fonte ORDER BY execucao, fonte"))
+        f"GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"))
 
 
 def falhas() -> str:
+    """Só FALHA, PARCIAL e REJEITADA da última execução (SUCESSO e IGNORADA ficam fora)."""
     return tabela_md(consulta(
-        f"SELECT fonte, SUBSTR(url,1,100) AS url, SUBSTR(obs,1,200) AS obs FROM `{P}.{D}.manifesto` "
-        f"WHERE sha256 IS NULL AND execucao = (SELECT MAX(execucao) FROM `{P}.{D}.manifesto`)"))
+        f"SELECT fonte, estado_ AS estado, SUBSTR(url,1,100) AS url, SUBSTR(obs,1,200) AS obs FROM ("
+        f"SELECT *, {ESTADO} AS estado_ FROM `{P}.{D}.manifesto` "
+        f"WHERE execucao = (SELECT MAX(execucao) FROM `{P}.{D}.manifesto`)) "
+        f"WHERE STARTS_WITH(estado_, 'FALHA') OR estado_ IN ('PARCIAL', 'REJEITADA')"))
+
+
+def estados_ultima() -> str:
+    return tabela_md(consulta(
+        f"SELECT {ESTADO} AS estado, COUNT(*) AS registros FROM `{P}.{D}.manifesto` "
+        f"WHERE execucao = (SELECT MAX(execucao) FROM `{P}.{D}.manifesto`) GROUP BY 1 ORDER BY 1"))
 
 
 def arquivos_ok() -> str:
     return tabela_md(consulta(
         f"SELECT fonte, arquivo, ROUND(SAFE_CAST(bytes AS INT64)/1e6,2) AS mb, SUBSTR(obs,1,40) AS obs "
-        f"FROM `{P}.{D}.manifesto` WHERE sha256 IS NOT NULL "
+        f"FROM `{P}.{D}.manifesto` WHERE {ESTADO} = 'BAIXADO' "
         f"AND execucao = (SELECT MAX(execucao) FROM `{P}.{D}.manifesto`) ORDER BY fonte, arquivo"))
 
 
@@ -224,7 +237,8 @@ def main() -> None:
         f"Somente leitura; não contém dados de terceiros, só contagens e metadados.\n\n"
         + secao("1. Tabelas", tabelas)
         + secao("2. Manifesto por execução e fonte", manifesto)
-        + secao("3. Falhas da última execução", falhas)
+        + secao("3. Estados da última execução (contagem)", estados_ultima)
+        + secao("3b. Falhas, parciais e rejeições da última execução", falhas)
         + secao("4. Arquivos baixados na última execução", arquivos_ok)
         + secao("5. Cobertura do WDI", cobertura_wdi)
         + secao("6. ANTAQ: linhas por ano", anos_antaq)

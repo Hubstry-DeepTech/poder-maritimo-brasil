@@ -17,7 +17,7 @@ Volume no bucket: cerca de 9 MB em pastas imutáveis por execução (`bruto/`, `
 
 ## 2. Primeiro manifesto público sanitizado
 
-[`manifestos/49838291190-1.jsonl`](../manifestos/49838291190-1.jsonl): 32 registros. Cada arquivo baixado tem endereço de origem, SHA-256, tamanho, linhas, cobertura, codificação detectada, caminho do bruto no bucket, identificador da execução (com tentativa) e SHA completo do commit. Há também um registro de estado por fonte, por view e por controle. Nenhum endereço contém credencial: as fontes são públicas e o Dataverse é acessado sem chave. O manifesto anterior, do job de views, está em `manifestos/49837880565-1.jsonl`.
+[`manifestos/49838291190-1.jsonl`](../manifestos/49838291190-1.jsonl): 31 registros (15 arquivos baixados e 16 eventos de estado). Correção: a primeira versão deste relatório dizia 32. Cada arquivo baixado tem endereço de origem, SHA-256, tamanho, linhas, cobertura, codificação detectada, caminho do bruto no bucket, identificador da execução (com tentativa) e SHA completo do commit. Os eventos registram o estado de cada fonte, view e controle. Nenhum endereço contém credencial: as fontes são públicas e o Dataverse é acessado sem chave. O manifesto anterior, do job de views, está em `manifestos/49837880565-1.jsonl`.
 
 ## 3. Esquema e cobertura da base naval (exploratória)
 

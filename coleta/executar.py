@@ -38,6 +38,12 @@ CONTROLES = [
     ("unctad_fleetbeneficialowners: chave (ano, bandeira, proprietário) única", "unctad",
      "SELECT COUNT(*) - COUNT(DISTINCT CONCAT(year,'|',flagofregistration,'|',beneficialownership)) "
      "FROM `{p}.{d}.unctad_fleetbeneficialowners`"),
+    ("v_poder_naval: chave (país, ano) única", "crisher_souva",
+     "SELECT COUNT(*) - COUNT(DISTINCT CONCAT(pais_iso3,'|',CAST(ano AS STRING))) FROM `{p}.{d}.v_poder_naval`"),
+    ("naval: códigos COW ou anos fracionários (rejeitados pela normalização)", "crisher_souva",
+     "SELECT COUNTIF(SAFE_CAST(cowcode AS FLOAT64) != TRUNC(SAFE_CAST(cowcode AS FLOAT64)) "
+     "OR SAFE_CAST(year AS FLOAT64) != TRUNC(SAFE_CAST(year AS FLOAT64))) "
+     "FROM `{p}.{d}.naval_poweratsea_v2_data_1865_2025`"),
     ("v_brasil_navegacao: participações somam 1 por ano e medida", "antaq",
      "SELECT COUNT(*) FROM (SELECT ano, medida, ABS(SUM(participacao) - 1) AS d "
      "FROM `{p}.{d}.v_brasil_navegacao` GROUP BY 1, 2) WHERE d > 1e-6"),

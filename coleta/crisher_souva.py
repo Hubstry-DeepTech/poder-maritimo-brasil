@@ -68,7 +68,8 @@ def coletar(cfg: dict, manifesto) -> Resultado:
                                 tabela=tabela, linhas=n, codificacao=cod)
             uri = enviar_bucket(cfg, saida, "tratado/crisher_souva")
             ano = "year" if "year" in colunas else None
-            promovida, motivo, _ = carregar_protegido(cfg, [uri], tabela, esquema=colunas, coluna_ano=ano)
+            promovida, motivo, _ = carregar_protegido(cfg, [uri], tabela, esquema=colunas, coluna_ano=ano,
+            manifesto=manifesto, fonte="crisher_souva")
             if promovida:
                 ok += 1
             else:

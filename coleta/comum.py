@@ -331,12 +331,16 @@ def nome_provisoria(tabela: str) -> str:
 def carregar_protegido(cfg: dict, uris: list[str], tabela: str, *, formato: str = "CSV",
                        esquema: list[str] | None = None, delimitador: str = ",",
                        coluna_ano: str | None = None,
-                       chaves: list[str] | None = None) -> tuple[bool, str, Cobertura | None]:
+                       chaves: list[str] | None = None,
+                       manifesto: "Manifesto | None" = None,
+                       fonte: str | None = None) -> tuple[bool, str, Cobertura | None]:
     """Carrega numa tabela provisória, valida e só então promove à final.
 
     Antes da promoção: unicidade das chaves analíticas (R06) e preservação das
     combinações de chave da tabela atual (R02). `chaves` vem do argumento ou de
     `promocao.chaves.<tabela>` no config; exceções em `promocao.excecoes.<tabela>`.
+    Com `manifesto`, registra a decisão (PROMOVIDA ou REJEITADA), o motivo e os
+    resultados dos controles anteriores à promoção (C03).
     Devolve (promovida, motivo, cobertura_nova).
     """
     if modo_local():
@@ -363,14 +367,20 @@ def carregar_protegido(cfg: dict, uris: list[str], tabela: str, *, formato: str 
                 perdidas = list(bq.query(
                     f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT {k} AS c FROM `{final}` "
                     f"EXCEPT DISTINCT SELECT DISTINCT {k} AS c FROM `{provisoria}`)").result())[0]["n"]
-        promover, motivo = decidir_promocao(nova, atual, chaves_perdidas=perdidas,
-                                            duplicatas=duplicatas, excecao=excecao)
+        promover, decisao = decidir_promocao(nova, atual, chaves_perdidas=perdidas,
+                                             duplicatas=duplicatas, excecao=excecao)
+        motivo = (f"controles: chaves={','.join(chaves) if chaves else 'nenhuma configurada'}; "
+                  f"duplicatas={duplicatas}; chaves_perdidas={perdidas}; linhas_nova={nova.linhas}; "
+                  f"linhas_atual={atual.linhas if atual else 'tabela nova'} | {decisao}")
         if promover:
             bq.copy_table(provisoria, final, job_config=bigquery.CopyJobConfig(
                 write_disposition="WRITE_TRUNCATE")).result()
     finally:
         bq.delete_table(provisoria, not_found_ok=True)
     log.info("tabela %s: %s (%s)", final, "promovida" if promover else "MANTIDA", motivo)
+    if manifesto is not None:
+        manifesto.evento(fonte or tabela, "PROMOVIDA" if promover else "REJEITADA", motivo, tabela=tabela,
+                         linhas=nova.linhas, cobertura_ini=nova.ini, cobertura_fim=nova.fim)
     return promover, motivo, nova
 
 

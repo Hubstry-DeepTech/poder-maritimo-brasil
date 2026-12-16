@@ -99,7 +99,8 @@ def coletar_tipo(cfg: dict, manifesto, html: str, tipo: str) -> tuple[int, int]:
             limpar(z)
             uri = enviar_bucket(cfg, saida, f"tratado/antaq/{tipo}")
             promovida, motivo, _ = carregar_protegido(cfg, [uri], f"{tabela}_{ano}", esquema=cols,
-                                                      delimitador=";", coluna_ano="ano")
+                                                      delimitador=";", coluna_ano="ano",
+            manifesto=manifesto, fonte="antaq")
             limpar(saida)
             if promovida:
                 ok += 1

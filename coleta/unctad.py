@@ -66,7 +66,8 @@ def coletar(cfg: dict, manifesto) -> Resultado:
             manifesto.registrar("unctad", url, arq7z, LICENCA, uri_bruto=uri_bruto, tabela=tabela,
                                 linhas=total, codificacao=",".join(sorted(cods)))
             promovida, motivo, cob = carregar_protegido(cfg, uris, tabela, esquema=colunas,
-                                                        coluna_ano="year")
+                                                        coluna_ano="year",
+            manifesto=manifesto, fonte="unctad")
             if not promovida:
                 res.rebaixar(PARCIAL, f"{tabela} mantida: {motivo}")
             ok += 1
