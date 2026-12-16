@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Se usar este repositório em pesquisa, cite-o como abaixo e cite também as fontes primárias listadas em docs/fontes.md."
+title: "Poder Marítimo Brasileiro: Mahan e Richmond em dados abertos"
+authors:
+  - family-names: "Machado"
+    given-names: "Guilherme Gonçalves"
+repository-code: "https://github.com/Hubstry-DeepTech/poder-maritimo-brasil"
+license: "PolyForm-Noncommercial-1.0.0"
+date-released: "2026-12-16"
+keywords: [poder marítimo, Mahan, Richmond, marinha mercante, cabotagem, BigQuery, dados abertos]

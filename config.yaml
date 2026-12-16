@@ -1,0 +1,53 @@
+# Configuração central do pipeline. Toda execução lê este arquivo.
+# Mudanças aqui ficam registradas no histórico do Git (auditoria).
+
+gcp:
+  projeto: innate-gizmo-464917-m6
+  regiao: southamerica-east1
+  bucket: hubstry-poder-maritimo-dados
+  dataset: poder_maritimo
+
+# Países da comparação (códigos ISO 3166-1 alfa-3).
+# BRA: objeto da pesquisa. GBR: caso central de Mahan e de Richmond.
+# USA: destinatário político de Mahan. JPN: recepção de Mahan na Marinha Imperial.
+# CHN: potência marítima do século XXI (teste de atualidade). WLD: agregado mundial.
+paises: [BRA, GBR, USA, JPN, CHN, WLD]
+
+ano_inicial: 1960
+
+fontes:
+  wdi:
+    ativo: true
+    # Indicadores do Banco Mundial (licença CC BY 4.0), agrupados pelos
+    # elementos do poder marítimo discutidos em docs/hipotese.md.
+    indicadores:
+      IS.SHP.GCNW.XQ: conectividade_linhas_regulares   # índice da UNCTAD
+      IS.SHP.GOOD.TU: trafego_conteineres_teu
+      NE.TRD.GNFS.ZS: comercio_pct_pib
+      NE.EXP.GNFS.CD: exportacoes_usd
+      NY.GDP.MKTP.CD: pib_usd
+      TM.VAL.TRAN.ZS.WT: transporte_pct_importacoes_servicos
+      TX.VAL.TRAN.ZS.WT: transporte_pct_exportacoes_servicos
+      MS.MIL.XPND.GD.ZS: gasto_militar_pct_pib          # dado do SIPRI via WDI
+      MS.MIL.XPND.CD: gasto_militar_usd
+      SP.POP.TOTL: populacao
+      AG.LND.TOTL.K2: area_terrestre_km2
+
+  unctad:
+    ativo: true
+    # Coleções em massa do UNCTADstat (licença CC BY 3.0 IGO).
+    # Endereço a confirmar na primeira execução (ver docs/fontes.md).
+    colecoes:
+      - US.MerchantFleet          # frota por bandeira e tipo de navio
+      - US.FleetBeneficialOwners  # frota por país do proprietário efetivo
+
+  antaq:
+    ativo: true
+    # Estatístico Aquaviário da ANTAQ: tabela de carga, por ano.
+    pagina_download: https://web3.antaq.gov.br/ea/sense/download.html
+    anos: [2010, 2025]
+
+  crisher_souva:
+    ativo: true
+    # Power at Sea 2.0 (poder naval, 1865-2025), Harvard Dataverse.
+    doi: doi:10.7910/DVN/CW50N0
