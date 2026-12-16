@@ -647,3 +647,98 @@ def test_s06_script_de_menor_privilegio_so_verifica_por_padrao():
     i_guarda = texto.index('if [ "${APLICAR:-0}" != "1" ]')
     assert "add-iam-policy-binding" not in texto[:i_guarda]  # nada é alterado antes da guarda
     assert "remove-iam-policy-binding" not in texto  # o script não remove permissões
+
+
+# ------------------------------------------------ PMB-REPRODUCIBILITY-01
+
+import ambiente  # noqa: E402
+import teste_imutabilidade  # noqa: E402
+
+
+def test_r01_dependencias_diretas_fixadas_e_iguais_ao_lock():
+    texto = (RAIZ / "coleta" / "requirements.txt").read_text(encoding="utf-8")
+    linhas = [l for l in texto.splitlines() if l.strip() and not l.startswith("#")]
+    assert linhas and all("==" in l and ">=" not in l for l in linhas)
+    diretas = ambiente.ler_fixadas(RAIZ / "coleta" / "requirements.txt")
+    lock = ambiente.ler_fixadas(RAIZ / "coleta" / "requirements-lock.txt")
+    for nome, versao in diretas.items():
+        assert lock.get(nome) == versao, f"{nome}: requirements.txt {versao} x lock {lock.get(nome)}"
+    assert len(lock) > len(diretas)  # o lock inclui as transitivas
+
+
+def test_r01_lock_declara_alvo_do_ci():
+    cab = (RAIZ / "coleta" / "requirements-lock.txt").read_text(encoding="utf-8")[:500]
+    assert "--python-version 3.12" in cab and "x86_64-manylinux_2_28" in cab
+
+
+def test_r01_workflows_instalam_do_lock_e_conferem_versoes():
+    for wf in (RAIZ / ".github" / "workflows").glob("*.yml"):
+        texto = wf.read_text(encoding="utf-8")
+        assert "pip install -r coleta/requirements.txt" not in texto, wf.name
+        assert not re.search(r"pip install (?!-r )(?!bandit==)\S", texto), f"{wf.name}: instalação sem versão fixa"
+        if "requirements-lock.txt" in texto and wf.name != "diagnostico.yml":
+            assert "ambiente.py --verificar" in texto, wf.name
+
+
+def test_r01_divergencia_de_versao_e_detectada():
+    assert ambiente.divergencias({"pandas": "3.1.2"}, {"pandas": "3.1.2"}) == []
+    assert ambiente.divergencias({"pandas": "3.1.2"}, {"pandas": "2.2.3"}) == ["pandas: esperado 3.1.2, instalado 2.2.3"]
+    assert ambiente.divergencias({"py7zr": "1.1.4"}, {"py7zr": None}) == ["py7zr: esperado 1.1.4, instalado None"]
+
+
+def test_r01_ambiente_registrado_no_manifesto():
+    v = ambiente.versoes()
+    assert "python" in v and "pandas" in v and "google-cloud-storage" in v
+    assert 'manifesto.evento("ambiente"' in (RAIZ / "coleta" / "executar.py").read_text(encoding="utf-8")
+
+
+class _BlobFalso:
+    def __init__(self, bucket, nome):
+        self.bucket, self.nome = bucket, nome
+
+    def upload_from_string(self, dados, if_generation_match=None):
+        from google.api_core.exceptions import PreconditionFailed
+        if self.nome in self.bucket.objetos and if_generation_match == 0 and self.bucket.protege:
+            raise PreconditionFailed("412")
+        self.bucket.objetos[self.nome] = dados
+
+    def delete(self):
+        self.bucket.objetos.pop(self.nome, None)
+        self.bucket.apagados.append(self.nome)
+
+
+class _BucketFalso:
+    def __init__(self, protege=True):
+        self.objetos, self.apagados, self.protege = {}, [], protege
+
+    def blob(self, nome):
+        return _BlobFalso(self, nome)
+
+
+def test_r02_sobrescrita_rejeitada_e_objeto_de_teste_apagado():
+    b = _BucketFalso(protege=True)
+    ok, desc = teste_imutabilidade.executar_teste(b)
+    assert ok is True and "412" in desc
+    assert b.objetos == {} and b.apagados and b.apagados[0].startswith("testes/imutabilidade/")
+
+
+def test_r02_sobrescrita_aceita_e_reportada_como_falha():
+    b = _BucketFalso(protege=False)
+    ok, desc = teste_imutabilidade.executar_teste(b)
+    assert ok is False and desc.startswith("FALHA")
+    assert b.objetos == {}  # mesmo na falha, o objeto de teste é apagado
+
+
+def test_r02_teste_nunca_toca_pastas_cientificas():
+    texto = (RAIZ / "coleta" / "teste_imutabilidade.py").read_text(encoding="utf-8")
+    assert 'caminho_bucket("testes/imutabilidade"' in texto
+    for pasta in ('"bruto', '"tratado', '"manifestos'):
+        assert pasta not in texto
+
+
+def test_r02_teste_de_imutabilidade_roda_antes_da_coleta():
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/coleta.yml", encoding="utf-8"))
+    passos = wf["jobs"]["coleta"]["steps"]
+    i_teste = next(i for i, p in enumerate(passos) if "teste_imutabilidade.py" in str(p.get("run", "")))
+    i_coleta = next(i for i, p in enumerate(passos) if p.get("id") == "coleta")
+    assert i_teste < i_coleta and "continue-on-error" not in passos[i_teste]

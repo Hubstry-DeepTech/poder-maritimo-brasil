@@ -1,7 +1,10 @@
-requests>=2.32.4
-PyYAML>=6.0.2
-py7zr>=0.22.0
-pandas>=2.2
-google-cloud-storage>=2.18.2
-google-cloud-bigquery>=3.27.0
-pytest>=8.3.4
+# Dependências diretas, fixadas (PMB-REPRODUCIBILITY-01).
+# O ambiente completo, com as transitivas, está em requirements-lock.txt.
+# Para atualizar: editar aqui e regenerar o lock com o comando do cabeçalho dele.
+requests==2.34.2
+PyYAML==6.0.5
+py7zr==1.1.4
+pandas==3.1.2
+google-cloud-storage==3.18.1
+google-cloud-bigquery==3.47.2
+pytest==9.2.0

@@ -1,0 +1,124 @@
+# Lockfile completo (dependências diretas e transitivas) para o ambiente do CI:
+# Python 3.12, Linux x86_64 (manylinux_2_28). Gerado com:
+#   uv pip compile coleta/requirements.txt --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_28 -o coleta/requirements-lock.txt
+# Instalação nos workflows: pip install -r coleta/requirements-lock.txt
+backports-zstd==1.9.0
+    # via py7zr
+brotli==1.2.1
+    # via py7zr
+certifi==2026.11.20
+    # via requests
+cffi==2.1.1
+    # via cryptography
+charset-normalizer==3.5.3
+    # via requests
+cryptography==51.0.1
+    # via google-auth
+google-api-core==2.46.2
+    # via
+    #   google-cloud-bigquery
+    #   google-cloud-core
+    #   google-cloud-storage
+google-auth==2.63.7
+    # via
+    #   google-api-core
+    #   google-cloud-bigquery
+    #   google-cloud-core
+    #   google-cloud-storage
+google-cloud-bigquery==3.47.2
+    # via -r coleta/requirements.txt
+google-cloud-core==2.9.2
+    # via
+    #   google-cloud-bigquery
+    #   google-cloud-storage
+google-cloud-storage==3.18.1
+    # via -r coleta/requirements.txt
+google-crc32c==1.9.1
+    # via
+    #   google-cloud-storage
+    #   google-resumable-media
+google-resumable-media==2.11.1
+    # via
+    #   google-cloud-bigquery
+    #   google-cloud-storage
+googleapis-common-protos==1.76.0
+    # via
+    #   google-api-core
+    #   grpcio-status
+grpcio==1.86.1
+    # via
+    #   google-api-core
+    #   grpcio-status
+grpcio-status==1.86.1
+    # via google-api-core
+idna==3.22
+    # via requests
+inflate64==1.0.4
+    # via py7zr
+iniconfig==2.3.1
+    # via pytest
+multivolumefile==0.2.3
+    # via py7zr
+numpy==2.5.5
+    # via pandas
+opentelemetry-api==1.46.1
+    # via google-api-core
+packaging==26.4
+    # via
+    #   google-cloud-bigquery
+    #   pytest
+pandas==3.1.2
+    # via -r coleta/requirements.txt
+pluggy==1.7.0
+    # via pytest
+proto-plus==1.29.0
+    # via google-api-core
+protobuf==7.37.0
+    # via
+    #   google-api-core
+    #   googleapis-common-protos
+    #   grpcio-status
+    #   proto-plus
+psutil==7.2.2
+    # via py7zr
+py7zr==1.1.4
+    # via -r coleta/requirements.txt
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
+pybcj==1.0.8
+    # via py7zr
+pycparser==3.12
+    # via cffi
+pycryptodomex==3.24.2
+    # via py7zr
+pygments==2.21.0
+    # via pytest
+pyppmd==1.3.3
+    # via py7zr
+pytest==9.2.0
+    # via -r coleta/requirements.txt
+python-dateutil==4.0.0
+    # via
+    #   google-cloud-bigquery
+    #   pandas
+pyyaml==6.0.5
+    # via -r coleta/requirements.txt
+requests==2.34.2
+    # via
+    #   -r coleta/requirements.txt
+    #   google-api-core
+    #   google-cloud-bigquery
+    #   google-cloud-storage
+texttable==1.7.5
+    # via py7zr
+typing-extensions==4.16.0
+    # via
+    #   grpcio
+    #   opentelemetry-api
+tzdata==2026.6
+    # via python-dateutil
+urllib3==2.8.1
+    # via requests

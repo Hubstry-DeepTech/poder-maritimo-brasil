@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install PyYAML google-cloud-bigquery google-cloud-storage
+      - run: pip install -r coleta/requirements-lock.txt
 
       - uses: google-github-actions/auth@v2
         with:

@@ -25,8 +25,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: coleta/requirements.txt
-      - run: pip install -r coleta/requirements.txt
+          cache-dependency-path: coleta/requirements-lock.txt
+      - run: pip install -r coleta/requirements-lock.txt
+      - name: Conferir versões instaladas com o lock
+        run: python coleta/ambiente.py --verificar
       - run: python -m pytest -v tests
 
   seguranca:
@@ -37,7 +39,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install bandit
+      - run: pip install bandit==1.9.4
       - name: Bandit (falha em severidade média ou alta)
         run: bandit -r coleta diagnostico -ll
       - name: Nenhuma entrada de usuário interpolada em comandos dos workflows
@@ -57,8 +59,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: coleta/requirements.txt
-      - run: pip install -r coleta/requirements.txt
+          cache-dependency-path: coleta/requirements-lock.txt
+      - run: pip install -r coleta/requirements-lock.txt
+      - name: Conferir versões instaladas com o lock
+        run: python coleta/ambiente.py --verificar
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
