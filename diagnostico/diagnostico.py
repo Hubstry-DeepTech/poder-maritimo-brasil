@@ -133,6 +133,53 @@ def custo() -> str:
         f"WHERE creation_time > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY) GROUP BY 1"))
 
 
+def validar_views() -> str:
+    linhas = []
+    for r in consulta(f"SELECT table_name FROM `{P}.{D}.INFORMATION_SCHEMA.VIEWS` ORDER BY 1"):
+        v = r["table_name"]
+        try:
+            n = consulta(f"SELECT COUNT(*) AS n FROM `{P}.{D}.{v}`")[0]["n"]
+            linhas.append({"view": v, "linhas": n, "erro": ""})
+        except Exception as e:  # noqa: BLE001
+            linhas.append({"view": v, "linhas": None, "erro": str(e)[:150]})
+    return tabela_md(linhas)
+
+
+def categorias_unctad() -> str:
+    out = ""
+    pedidos = [
+        ("unctad_merchantfleet", "shiptype, shiptype_label", "tipos de navio"),
+        ("unctad_merchantfleet", "economy, economy_label", "economias (amostra com 'World', 'Total' ou países da comparação)"),
+        ("unctad_fleetbeneficialowners", "flagofregistration, flagofregistration_label", "bandeiras (amostra)"),
+        ("unctad_fleetbeneficialowners", "beneficialownership, beneficialownership_label", "proprietários (amostra)"),
+    ]
+    filtro = ("WHERE REGEXP_CONTAINS(LOWER(CONCAT({c})), r'world|total|brazil|united kingdom|united states|japan|china|"
+              "other|unknown|developing|developed|europe|asia|america')")
+    for t, cols, titulo in pedidos:
+        c1 = cols.split(",")[1].strip()
+        where = filtro.format(c=c1) if "amostra" in titulo else ""
+        try:
+            out += f"### {t}: {titulo}\n\n" + tabela_md(consulta(
+                f"SELECT {cols}, COUNT(*) AS linhas, MIN(year) AS ini, MAX(year) AS fim "
+                f"FROM `{P}.{D}.{t}` {where} GROUP BY {cols} ORDER BY {cols.split(',')[0]} LIMIT 80")) + "\n"
+        except Exception as e:  # noqa: BLE001
+            out += f"### {t}: {titulo}\n\nERRO: `{str(e)[:200]}`\n\n"
+    try:
+        out += "### Unicidade da chave (ano, economia, tipo) na frota por bandeira\n\n" + tabela_md(consulta(
+            f"SELECT COUNT(*) AS linhas, COUNT(DISTINCT CONCAT(year,'|',economy,'|',shiptype)) AS chaves "
+            f"FROM `{P}.{D}.unctad_merchantfleet`")) + "\n"
+        out += "### Unicidade da chave (ano, bandeira, proprietário) na frota por propriedade\n\n" + tabela_md(consulta(
+            f"SELECT COUNT(*) AS linhas, COUNT(DISTINCT CONCAT(year,'|',flagofregistration,'|',beneficialownership)) AS chaves "
+            f"FROM `{P}.{D}.unctad_fleetbeneficialowners`")) + "\n"
+        out += "### Valores ausentes e notas (frota por bandeira)\n\n" + tabela_md(consulta(
+            f"SELECT thousands_of_dead_weight_tons_missing_value AS ausente_dwt, "
+            f"thousands_of_dead_weight_tons_footnote AS nota_dwt, COUNT(*) AS linhas "
+            f"FROM `{P}.{D}.unctad_merchantfleet` GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 15")) + "\n"
+    except Exception as e:  # noqa: BLE001
+        out += f"ERRO: `{str(e)[:200]}`\n"
+    return out
+
+
 def main() -> None:
     agora = dt.datetime.now(dt.timezone.utc)
     corpo = (
@@ -147,7 +194,8 @@ def main() -> None:
         + secao("6. ANTAQ: linhas por ano", anos_antaq)
         + secao("7. ANTAQ: categorias e formato numérico", amostra_categorias)
         + secao("8. Colunas das tabelas brutas", colunas)
-        + secao("9. Views", views)
+        + secao("9. Views: validação por consulta", validar_views)
+        + secao("9b. UNCTAD: categorias, totais e unicidade", categorias_unctad)
         + secao("10. Bucket por pasta", bucket)
         + secao("11. BigQuery: jobs da conta da coleta (7 dias)", custo)
     )
