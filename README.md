@@ -1,52 +1,99 @@
-# Poder Marítimo Brasileiro: Mahan e Richmond em dados abertos
+# Poder Marítimo Brasileiro: análise comparada de dados públicos
 
-Repositório de dados auditável para o estudo do poder marítimo brasileiro em perspectiva comparada. Ele apoia o exercício proposto ao Grupo de Estudos de Direito Aquaviário do AQUASEG/AQUALAB, vinculado ao Centro de Ciências Jurídicas (CCJ) da Universidade Federal de Santa Catarina (UFSC). A pergunta de fundo é se as teorias clássicas de Alfred Thayer Mahan e de Herbert Richmond convergem, se têm alcance universal e se explicam a fragilidade marítima do Brasil.
+Infraestrutura de pesquisa auditável sobre o poder marítimo brasileiro. O projeto foi estruturado para reunir séries sobre marinha mercante, cabotagem, portos e poder naval, comparando o Brasil com Reino Unido, Estados Unidos, Japão e China. O foco analítico é examinar a hipótese de que o Brasil depende de frotas estrangeiras na navegação de longo curso e de que a cabotagem tem peso limitado no seu transporte aquaviário de cargas. A análise também examina a aplicabilidade contemporânea das categorias clássicas do poder marítimo em diferentes contextos nacionais.
 
-A hipótese e a operacionalização estão em [docs/hipotese.md](docs/hipotese.md). As fontes e suas licenças estão em [docs/fontes.md](docs/fontes.md).
+O projeto adota como referências teóricas os estudos clássicos sobre poder marítimo de Alfred Thayer Mahan (1840-1914) e de Herbert Richmond (1871-1946). O mapeamento entre conceitos e indicadores está em [docs/hipotese.md](docs/hipotese.md). As fontes e seus termos de uso estão em [docs/fontes.md](docs/fontes.md).
+
+## Escopo
+
+- **Marinha mercante:** frota por bandeira de registro e por país do proprietário efetivo.
+- **Cabotagem e longo curso:** carga brasileira por tipo de navegação, desde 2010.
+- **Portos:** atracações e tempos de espera, operação e estadia nos portos brasileiros.
+- **Comércio e transporte:** indicadores de comércio exterior e de participação dos serviços de transporte nas transações internacionais de cada país.
+- **Poder naval:** tonelagem das frotas militares, como indicador parcial da capacidade naval, na cobertura temporal da base utilizada.
 
 ## Países comparados
 
-Brasil (objeto da pesquisa), Reino Unido (caso central dos dois autores), Estados Unidos (destinatário político de Mahan), Japão (recepção de Mahan pela Marinha Imperial) e China (potência marítima do século XXI). A lista fica em `config.yaml`.
+A seleção dos países é intencional, não estatisticamente representativa.
+
+- **Reino Unido:** referência histórica central nas obras de Mahan e de Richmond.
+- **Estados Unidos:** caso de consolidação do poder marítimo moderno, naval e comercial, desde o fim do século XIX.
+- **Japão:** potência marítima industrial asiática do século XX.
+- **China:** caso contemporâneo de expansão das capacidades navais e mercantes.
+
+O agregado mundial serve de referência e não conta como observação nacional. Essa seleção permite comparação exploratória, mas não demonstra, por si só, a universalidade de nenhuma teoria. A lista fica em `config.yaml`.
 
 ## Arquitetura
 
 ```
-fontes públicas ──► GitHub Actions ──► bucket GCS (bruto + tratado + manifestos)
-                                   └─► BigQuery: tabelas brutas ──► views analíticas ──► Hex
+fontes públicas ──► GitHub Actions ──► Google Cloud Storage (bruto, tratado, manifestos)
+                                                │
+                                                ▼
+                         BigQuery: tabelas brutas ──► views analíticas ──► Hex
 ```
 
-- **GitHub Actions** roda a coleta todo mês e sob demanda. A autenticação no Google Cloud usa federação de identidade (Workload Identity Federation), sem chave guardada no repositório.
-- **Bucket** `hubstry-poder-maritimo-dados` (região de São Paulo) guarda os arquivos originais e os tratados.
-- **BigQuery**, dataset `poder_maritimo`, guarda as tabelas e as views:
+- O **GitHub Actions** executa a coleta mensalmente e sob demanda. A autenticação no Google Cloud usa federação de identidade (Workload Identity Federation), sem chave armazenada no repositório.
+- O **Google Cloud Storage (GCS)** foi configurado para armazenar, num *bucket* privado na região de São Paulo, os arquivos originais preservados pelos coletores, os arquivos tratados e os manifestos de execução. *Bucket* é o contêiner de armazenamento do serviço.
+- O **BigQuery** carrega as tabelas a partir do GCS, no dataset `poder_maritimo`. Sobre elas ficam as *views*: consultas salvas em linguagem de consulta estruturada (Structured Query Language, SQL) que entregam os indicadores prontos.
+- O **Hex**, plataforma de notebooks de dados, será usado para consultar o dataset com acesso de somente leitura. Há consultas prontas em [hex/consultas.sql](hex/consultas.sql). O painel público será indicado aqui após a validação dos dados.
+
+## Situação do projeto
+
+| Componente | Situação |
+|---|---|
+| Coleta: Banco Mundial; Conferência das Nações Unidas sobre Comércio e Desenvolvimento (UNCTAD); Agência Nacional de Transportes Aquaviários (ANTAQ); Crisher & Souva, *Power at Sea 2.0* | Coletores implementados; validação operacional pendente |
+| Views de indicadores por país, dependência de fretes e cabotagem | Implementadas; validação condicionada à primeira coleta |
+| Views de frota mercante, poder naval e gargalos portuários | A implementar sobre os dados da primeira coleta |
+| Manifestos públicos de auditoria | Em implantação |
+| Bases complementares (construção naval, registro de embarcações, séries históricas) | Em levantamento |
 
 | View | Conteúdo |
 |---|---|
 | `v_painel_paises` | Um indicador por coluna, por país e ano |
-| `v_elementos_mahan` | Indicadores agrupados pelas condições do poder marítimo, com justificativa |
-| `v_dependencia_fretes` | Proxy de dependência de transporte estrangeiro |
-| `v_brasil_navegacao` | Carga brasileira por tipo de navegação e fatia da cabotagem |
+| `v_elementos_mahan` | Indicadores associados a condições do poder marítimo de Mahan e a categorias analíticas complementares, com justificativa |
+| `v_dependencia_fretes` | Indicador indireto de dependência externa de serviços de transporte, com limitações documentadas |
+| `v_brasil_navegacao` | Carga brasileira por tipo de navegação aquaviária e participação da cabotagem |
 
-- **Hex** (plataforma de notebooks de dados) lê o dataset em modo só leitura. Consultas prontas em [hex/consultas.sql](hex/consultas.sql).
+O mapeamento conceitual inicial operacionaliza parte das condições do poder marítimo identificadas por Mahan. A incorporação sistemática das categorias de Richmond é uma etapa posterior.
 
 ## Como auditar
 
 1. Leia o código em `coleta/` e o mapeamento conceitual em `sql/02_elementos_mahan.sql`.
-2. Rode a coleta sem nuvem: `pip install -r coleta/requirements.txt`, depois `cd coleta && MODO_LOCAL=1 python executar.py`.
-3. Compare os hashes SHA-256 do seu manifesto com a tabela `manifesto` publicada a cada execução.
-4. Discorde por *issue*: cada escolha metodológica está escrita e pode ser revista.
+2. Execute a coleta sem nuvem, com Python 3.12, usando os comandos abaixo.
+3. Confira o manifesto gerado (`manifesto.jsonl`). Quando os manifestos públicos estiverem disponíveis no repositório, compare os hashes dos seus arquivos com os da execução correspondente. O Secure Hash Algorithm de 256 bits (SHA-256) gera um resumo criptográfico usado para verificar a integridade de arquivos. Divergências entre execuções distintas podem decorrer de atualizações nas fontes originais.
+4. Registre questionamentos metodológicos por meio das *issues* do GitHub. As decisões de modelagem estão documentadas e abertas a revisão.
+
+Bash:
+
+```bash
+pip install -r coleta/requirements.txt
+cd coleta
+MODO_LOCAL=1 python executar.py
+```
+
+PowerShell:
+
+```powershell
+pip install -r coleta/requirements.txt
+Set-Location coleta
+$env:MODO_LOCAL = "1"
+python executar.py
+```
 
 ## Licenças
 
-O projeto é aberto para pesquisa e ensino e vedado ao uso comercial.
+O código e os materiais autorais do projeto são disponibilizados sob licenças que permitem usos não comerciais, como pesquisa e ensino, e vedam o uso comercial. Os dados de terceiros permanecem sujeitos aos respectivos termos de uso.
 
 - **Código:** [PolyForm Noncommercial 1.0.0](LICENSE).
-- **Documentação, mapeamento conceitual e tabelas derivadas:** [CC BY-NC 4.0](LICENSE-DADOS-CC-BY-NC-4.0.txt).
-- **Dados de terceiros:** cada fonte mantém a própria licença (ver [docs/fontes.md](docs/fontes.md)). O repositório não redistribui os dados brutos; publica o código que os obtém.
+- **Documentação, mapeamento conceitual e contribuições autorais às tabelas derivadas:** [Creative Commons Atribuição-NãoComercial 4.0 Internacional (CC BY-NC 4.0)](LICENSE-DADOS-CC-BY-NC-4.0.txt), na extensão dos direitos detidos pelo autor e observadas as condições das fontes originais.
+- **Dados de terceiros:** o repositório não redistribui publicamente os arquivos brutos de terceiros. Disponibiliza o código de coleta e processamento, observados os termos de uso de cada fonte (ver [docs/fontes.md](docs/fontes.md)).
 
-Uso comercial só com autorização por escrito, pedida a globaldeeptechecosystem@hubstry.dev.
+Autorizações para uso comercial dos materiais autorais do projeto podem ser solicitadas pelo endereço globaldeeptechecosystem@hubstry.dev. Permanecem aplicáveis os termos das fontes de terceiros.
 
 ## Autoria
 
-Guilherme Gonçalves Machado, participante externo do AQUASEG/AQUALAB/UFSC, com infraestrutura da Hubstry Deep Tech. Generated by Claude.
+- **Autor e responsável:** Guilherme Gonçalves Machado.
+- **Infraestrutura tecnológica:** Hubstry Deep Tech.
+- **Assistência computacional:** ferramentas de inteligência artificial usadas no desenvolvimento do código e da documentação, sob supervisão e responsabilidade do autor.
 
 Como citar: ver [CITATION.cff](CITATION.cff).

@@ -1,44 +1,56 @@
-# Hipótese de trabalho: Mahan e Richmond diante do caso brasileiro
+# Hipótese de trabalho e operacionalização
 
-Documento de apoio ao Grupo de Estudos de Direito Aquaviário do AQUASEG/AQUALAB, vinculado ao Centro de Ciências Jurídicas (CCJ) da Universidade Federal de Santa Catarina (UFSC). Ele organiza a hipótese proposta pela coordenação e indica como os dados deste repositório podem testá-la. Não antecipa conclusões. As leituras das obras são o primeiro exercício do grupo, e este texto não as substitui.
+Este documento expõe a hipótese que orienta o repositório, os eixos de comparação e a forma como os conceitos teóricos foram traduzidos em indicadores. As referências teóricas são os estudos clássicos sobre poder marítimo de Alfred Thayer Mahan (1840-1914) e de Herbert Richmond (1871-1946). O documento não antecipa conclusões: organiza o que os dados podem testar e o que fica fora do seu alcance.
 
-## 1. Hipótese da coordenação
+## 1. Hipótese
 
-Há convergências e divergências entre as teorias clássicas do poder marítimo de Alfred Thayer Mahan (1840-1914) e de Herbert Richmond (1871-1946). O segundo exercício pergunta se essas teorias têm pretensão universal e se se aplicam hoje, inclusive ao Brasil. A coordenação parte de um diagnóstico: o poder marítimo brasileiro é fraco. Esse diagnóstico se apoia em dois fatos, a dependência de frotas estrangeiras na navegação de longo curso e a cabotagem pouco efetiva como modal de transporte.
+A hipótese de trabalho é que o Brasil apresenta fragilidades relativas em determinadas dimensões do poder marítimo. Elas serão examinadas por indicadores absolutos e relativos, consideradas as diferenças econômicas, geográficas e institucionais entre os países. Duas manifestações potenciais dessa fragilidade são examinadas: a dependência de frotas estrangeiras na navegação de longo curso e o peso limitado da cabotagem no transporte aquaviário de cargas. A hipótese é tratada como proposição a testar, não como premissa.
 
-## 2. Eixos de comparação propostos
+## 2. Eixos de comparação
 
-| Eixo | Pergunta para a leitura | Onde os dados entram |
+| Eixo | Pergunta orientadora | Onde os dados entram |
 |---|---|---|
-| Fundamentos | O poder marítimo nasce de condições naturais e sociais (Mahan) ou é instrumento de uma política de Estado (ênfase atribuída a Richmond)? | Comparação de trajetórias entre países com condições parecidas e políticas diferentes |
-| Comércio e frota mercante | Que lugar cada autor dá à marinha mercante e ao comércio marítimo? | Frota por bandeira e por proprietário (UNCTAD), peso do frete nos serviços (WDI) |
-| Poder naval | Esquadra de batalha e domínio do mar, ou uso combinado das forças e economia de meios? | Tonelagem de navios de guerra por país, 1865-2025 (Crisher-Souva) |
-| Papel do governo | O "caráter do governo" de Mahan e o estadista de Richmond descrevem o mesmo agente? | Gasto militar, marcos legais brasileiros (seção 4) |
-| Universalidade | A teoria vale fora do caso britânico que ambos tomam como modelo? | Japão (recepção de Mahan), Estados Unidos, China, Brasil |
+| Fundamentos | Como as condições geográficas, econômicas e sociais interagem com as escolhas políticas e estratégicas na formação do poder marítimo? | Comparação de trajetórias nacionais, consideradas suas diferenças estruturais e institucionais |
+| Comércio e frota mercante | Qual o lugar da marinha mercante e do comércio marítimo em cada caso? | Frota por bandeira e por proprietário, da Conferência das Nações Unidas sobre Comércio e Desenvolvimento (UNCTAD); transporte nos serviços (Banco Mundial) |
+| Poder naval | Como evoluiu a dimensão material das frotas militares de cada país, observada parcialmente por sua tonelagem? | Tonelagem das frotas militares (Crisher & Souva) |
+| Papel do Estado | Que instituições e políticas acompanham a ascensão ou o declínio marítimo? | Gasto militar agregado, como variável contextual; legislação, instituições e políticas públicas do setor marítimo (seção 4) |
+| Alcance das teorias | As categorias clássicas descrevem casos fora do modelo britânico? | Estados Unidos, Japão, China e Brasil |
 
-As atribuições de ênfase a cada autor são pontos de partida para a leitura, não teses estabelecidas. O grupo deve confirmá-las ou corrigi-las nas obras indicadas pelo professor.
+As perguntas acima orientam a seleção dos indicadores e não pressupõem a confirmação prévia de nenhuma hipótese.
 
-## 3. Operacionalização: dos conceitos aos indicadores
+## 3. Operacionalização
 
-Mahan enumera seis condições gerais do poder marítimo. São elas a posição geográfica, a conformação física, a extensão do território, o número da população, o caráter do povo e o caráter do governo. Algumas admitem indicadores quantitativos; outras não. A view `v_elementos_mahan` registra cada correspondência proposta, com sua justificativa, para que o mapeamento possa ser criticado linha por linha.
+Mahan enumera seis condições gerais do poder marítimo: a posição geográfica, a conformação física, a extensão do território, o número da população, o caráter do povo e o caráter do governo. Algumas admitem indicadores quantitativos; outras não. A view `v_elementos_mahan` registra cada correspondência proposta, com sua justificativa, para que o mapeamento possa ser criticado linha por linha. O mapeamento atual cobre parte dessas condições e inclui categorias analíticas complementares, identificadas como tais.
 
-Três limites precisam ficar explícitos:
+A operacionalização inicial segue as condições de Mahan. As categorias de Richmond serão incorporadas numa etapa posterior, depois de fundamentadas na leitura de suas obras, sem indicadores improvisados.
 
-- **Condições qualitativas.** O caráter do povo e o caráter do governo não se reduzem a números. Os dados servem de contexto; a análise continua sendo interpretativa.
+Limites que precisam ficar explícitos:
+
+- **Condições qualitativas.** O caráter do povo e o caráter do governo não se reduzem a números. Os dados servem de contexto; a análise continua interpretativa.
+- **Território e população.** Para Mahan, importam a extensão do litoral e a população voltada às atividades marítimas, não a área ou a população totais. Os indicadores totais são aproximações grosseiras.
 - **Bandeira não é propriedade.** Muitos navios usam bandeiras de conveniência. Por isso o projeto separa a frota registrada sob bandeira nacional da frota de propriedade efetiva de empresas do país.
-- **Séries curtas.** As bases da UNCTAD (Conferência das Nações Unidas sobre Comércio e Desenvolvimento) e da ANTAQ (Agência Nacional de Transportes Aquaviários) cobrem décadas recentes. O longo prazo histórico fica restrito ao poder naval.
+- **Indicadores indiretos.** O peso do transporte nos serviços importados não demonstra, sozinho, dependência de embarcações estrangeiras. Ele não isola o transporte marítimo, e bandeira, propriedade, controle empresarial e residência do prestador são coisas distintas. Exportações e comércio sobre o produto interno bruto (PIB) são indicadores macroeconômicos contextuais, não medidas de comércio marítimo.
+- **Tonelagem é indicador parcial.** Ela não mede prontidão, tecnologia, logística, pessoal nem eficácia estratégica.
+- **Valores monetários.** Séries em dólares correntes não são comparáveis ao longo de décadas sem correção. A análise privilegia indicadores relativos.
+- **Extensão temporal.** As bases da UNCTAD e da Agência Nacional de Transportes Aquaviários (ANTAQ) cobrem décadas recentes. Entre as bases especificamente marítimas, a série de poder naval tem a maior extensão temporal prevista.
 
-## 4. Variáveis históricas brasileiras a testar
+## 4. Variáveis institucionais brasileiras
 
-A pergunta sobre por que o Brasil ficou sem poder marítimo pede uma cronologia institucional. Os marcos abaixo são candidatos a análise, a confirmar na literatura:
+A trajetória marítima brasileira pede uma cronologia institucional. Os marcos abaixo são candidatos a análise, a confirmar na literatura:
 
 - a trajetória das empresas estatais de navegação, como o Lloyd Brasileiro, até sua extinção;
 - a Lei nº 9.432/1997, que ordenou o transporte aquaviário;
 - o Adicional ao Frete para Renovação da Marinha Mercante (AFRMM) e o Fundo da Marinha Mercante (FMM);
 - a Lei nº 14.301/2022 (BR do Mar), voltada à cabotagem.
 
-A view `v_brasil_navegacao` mostra a fatia da cabotagem na carga brasileira desde 2010. Ela permite verificar se mudanças regulatórias recentes coincidem com mudanças no modal.
+A view `v_brasil_navegacao` foi concebida para examinar a participação da cabotagem na movimentação aquaviária registrada pela ANTAQ desde 2010. Ela permite verificar se mudanças regulatórias recentes coincidem com mudanças na participação relativa entre os tipos de navegação aquaviária. A participação da cabotagem na matriz nacional de transportes, frente aos modais rodoviário e ferroviário, exige dados complementares desses modais.
 
-## 5. Como contestar este trabalho
+## 5. Referências
 
-Todo o código, a configuração e o mapeamento conceitual estão no repositório. Cada coleta gera um manifesto com o endereço e o hash SHA-256 (algoritmo de resumo criptográfico) de cada arquivo baixado. Quem discordar de uma escolha pode abrir uma *issue* no GitHub ou refazer a coleta e comparar os resultados.
+- MAHAN, Alfred Thayer. *The Influence of Sea Power upon History, 1660-1783*. Boston: Little, Brown and Company, 1890.
+- RICHMOND, Herbert. *Statesmen and Sea Power*. Oxford: Clarendon Press, 1946. Nota: o exemplar digitalizado da Digital Library of India (archive.org, in.ernet.dli.2015.84290) traz 1927 nos metadados; a data deve ser conferida na folha de rosto do exemplar consultado.
+- CRISHER, Brian Benjamin; SOUVA, Mark. Power at Sea 2.0: Naval Power Data 1865-2025. *International Interactions*, 2026. Dados disponíveis em: <https://doi.org/10.7910/DVN/CW50N0>. A versão coletada fica registrada no manifesto de cada execução.
+
+## 6. Como contestar este trabalho
+
+O código, a configuração e o mapeamento conceitual estão no repositório. Cada coleta gera um manifesto com o endereço e o hash SHA-256 (Secure Hash Algorithm de 256 bits) de cada arquivo baixado. Os manifestos documentam a obtenção e a integridade dos arquivos, mas não substituem os controles de qualidade, cobertura e validação das transformações analíticas. Quem discordar de uma escolha pode abrir uma *issue* no GitHub ou refazer a coleta e comparar os resultados.
