@@ -234,3 +234,51 @@ def test_a01c_verificador_da_fonte_naval_detecta_quebra_da_identidade():
     df.loc[1, "bigships10k_grandtotal"] = 5
     assert "base + anfíbios != total" in vf.verificar(df, rot)[1][0]
     assert "ambígua" in vf.verificar(df.drop(columns="bigships10k_amph"), {})[1][0]
+
+
+# ------------------------------------------------ PMB-PACOTE-AUDITORIA-01 (pacote privado)
+
+AUD_SQL = {p.name: p.read_text(encoding="utf-8") for p in (RAIZ / "sql" / "auditoria").glob("*.sql")}
+ORIGEM_APROVADA = {"wdi", "unctad_merchantfleet", "unctad_fleetbeneficialowners",
+                   "naval_poweratsea_v2_data_1865_2025", "manifesto", "dim_paises", "v_painel_paises",
+                   "v_elementos_mahan", "v_mahan_cobertura", "v_dependencia_fretes", "v_frota_bandeira",
+                   "v_bandeira_vs_propriedade", "v_poder_naval"}
+
+
+def test_p01_views_de_auditoria_enumeram_colunas_e_so_leem_origem_aprovada():
+    assert len(AUD_SQL) == 13
+    for nome, sql in AUD_SQL.items():
+        assert "${dataset_auditoria}.aud_" in sql, nome
+        assert not re.search(r"SELECT\s+(\w+\.)?\*", sql), f"{nome}: SELECT *"
+        lidos = set(re.findall(r"\$\{dataset\}\.([a-z0-9_]+)", sql))
+        assert lidos and lidos <= ORIGEM_APROVADA, (nome, lidos)
+
+
+def test_p02_linhagem_reduzida_sem_caminhos_do_bucket_nem_texto_livre():
+    sql = next(s for n, s in AUD_SQL.items() if "aud_linhagem" in n)
+    saida = sql[sql.rindex("SELECT"):]
+    assert "uri_bruto" not in saida and "obs" not in re.findall(r"\bm\.(\w+)", saida)
+    assert "estado = 'PROMOVIDA'" in sql and "LIMIT 1" in sql
+
+
+def test_p03_iam_autoriza_views_individualmente_e_so_verifica_por_padrao():
+    sh = (RAIZ / "infra" / "auditoria_iam.sh").read_text(encoding="utf-8")
+    assert 'if [[ "${APLICAR:-0}" != "1" ]]' in sh
+    assert '{"view": {"projectId"' in sh and '"dataset": {' not in sh
+    assert "roles/bigquery.metadataViewer" in sh and '"${PROJETO}:${ORIGEM}.${o}"' in sh
+    assert "roles/bigquery.dataViewer" in sh and '"${PROJETO}:${AUDITORIA}.${v}"' in sh
+    assert "keys create" not in sh and "remove-iam-policy-binding" not in sh
+    assert "workload-identity" not in sh  # federação fora desta rodada
+
+
+def test_p04_roteiro_privado_le_so_e_guarda_hash_do_zip_fora_dele():
+    sys.path.insert(0, str(RAIZ / "coleta"))
+    import pacote_auditoria as pa
+    assert set(pa.OBJETOS_AUD) == {re.search(r"\.(aud_[a-z0-9_]+)`", s).group(1) for s in AUD_SQL.values()}
+    assert pa.OBJETOS_AUD["aud_v_poder_naval"][-1] == "navios_acima_10mil_t_com_anfibios"
+    src = (RAIZ / "coleta" / "pacote_auditoria.py").read_text(encoding="utf-8")
+    assert not re.search(r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|MERGE)\b|load_table|delete_table|upload_from", src)
+    assert "GITHUB_ACTIONS" in src and 'f"{nome}.zip.sha256"' in src
+    assert pa.LIMITE_POR_CONSULTA == 5 * 1024**3 and pa.CONDICAO_INICIO_DRY_RUN == 1024**3
+    assert "bytes_faturados_total" in src and "impressao_digital" in src
+    assert not (RAIZ / ".github" / "workflows" / "auditoria.yml").exists()
