@@ -1,0 +1,7 @@
+ordem,elemento,indicadores,situacao
+1,I. Posição geográfica,,qualitativa
+2,II. Conformação física,,qualitativa; dados de portos (ANTAQ) são indiretos e estão bloqueados
+3,III. Extensão do território,area_terrestre_km2,aproximação grosseira
+4,IV. Número da população,populacao,aproximação grosseira
+5,V. Caráter do povo,,qualitativa
+6,VI. Caráter do governo,gasto_militar_pct_pib,contextual; análise institucional qualitativa

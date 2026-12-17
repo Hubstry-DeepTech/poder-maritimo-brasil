@@ -1,0 +1,62 @@
+{
+ "atualizado_em": "2026-12-17T20:09:52+00:00",
+ "ultima_coleta": "2026-12-16T19:03:38.802247+00:00",
+ "run_id": "50146573948-1",
+ "git_commit": "be2d579ca1831a47fbe9e98d93f4ddca986df6b4",
+ "hash_dados": "8a3f220c907af6d2a51fe0a549af3a559269a5730c6d5b75f075e153be401e98",
+ "arquivos": {
+  "frota_bandeira": {
+   "linhas": 512,
+   "sha256_json": "2e42162e4e8be37f75b0c193b0963f773058ae49e2a39339cfe8c7c9c24f6a64",
+   "sha256_csv": "8f8984db19eb9c94616d18ef18e7bc09fbc2196904fc2561cd66892b59fc6dc6"
+  },
+  "bandeira_propriedade": {
+   "linhas": 65,
+   "sha256_json": "0faebc58df964e3ba189f4a7e71444ceac09fbae82085b2c5f413d01613535cf",
+   "sha256_csv": "5081f9976fc943294fda60e7741d5ed9605c0942e0814a326e3307131d0a5f52"
+  },
+  "poder_naval": {
+   "linhas": 788,
+   "sha256_json": "57d422d5544765393f7d116995bb574c47ff54e1be2051cc32f0dd05d16db9d3",
+   "sha256_csv": "15b8a54e23a3bedfd181bb97a158cee3c85b909a6670535cb2e40ec6fc60e958"
+  },
+  "indicadores": {
+   "linhas": 396,
+   "sha256_json": "7b9341ccdb7616dbefb027cffdb8aa4bf89dbce642e93f2c6b0eb1d8e5ded495",
+   "sha256_csv": "8e6dfbe767fee745c45320a359d8e6b0cc3f1f9cddb182da3a2ab616b336b0bb"
+  },
+  "dependencia_fretes": {
+   "linhas": 281,
+   "sha256_json": "ec6bdb443ab4183868e2cc56a8943fd44b5e5a0375bbda74cab29f98922f06d7",
+   "sha256_csv": "42f865bbde35575fc2f40bcc8538b03604c3b5ce461076b9324872e50197b6d4"
+  },
+  "mahan_cobertura": {
+   "linhas": 6,
+   "sha256_json": "c32d538613c6f4b00d668d952bc6354b477f3afd8b12ec100f73bc33dab88c60",
+   "sha256_csv": "5bc310c7645bb596f0628b830b54e545e89c1f07fcf8b67405494add8860b209"
+  },
+  "mahan_indicadores": {
+   "linhas": 11,
+   "sha256_json": "7ff3a340b2831ea97bb3d02538d88f983413a5a85d29b4af53851634f87ac882",
+   "sha256_csv": "df5b99070ab1c349bae936aa95747d42e95e160bdf348c2356cffc6743b06354"
+  }
+ },
+ "fontes": {
+  "wdi": {
+   "nome": "Banco Mundial, World Development Indicators",
+   "licenca": "CC BY 4.0",
+   "url_licenca": "https://datacatalog.worldbank.org/search/dataset/0037712"
+  },
+  "unctad": {
+   "nome": "UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)",
+   "licenca": "CC BY 3.0 IGO",
+   "url_licenca": "https://unctadstat.unctad.org/EN/About.html"
+  },
+  "crisher_souva": {
+   "nome": "Crisher & Souva, Power at Sea 2.0 (Harvard Dataverse, doi:10.7910/DVN/CW50N0)",
+   "licenca": "CC0 1.0",
+   "url_licenca": "https://doi.org/10.7910/DVN/CW50N0"
+  }
+ },
+ "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS."
+}

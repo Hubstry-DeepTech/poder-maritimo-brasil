@@ -1,0 +1,12 @@
+nome_indicador,elemento_mahan,categoria_complementar,natureza,justificativa
+area_terrestre_km2,III. Extensão do território,,aproximação grosseira,"Mahan valoriza a extensão do litoral e dos portos, não a área total; uso só como contexto da condição III"
+comercio_pct_pib,,Inserção econômica internacional,contextual,Comércio total sobre o PIB; não isola o comércio marítimo
+conectividade_linhas_regulares,,Transporte marítimo,indireto,Inserção nas rotas regulares de contêineres (índice da UNCTAD); série até 2021
+exportacoes_usd,,Inserção econômica internacional,contextual,Exportações totais de bens e serviços; não isola o modal marítimo
+gasto_militar_pct_pib,VI. Caráter do governo,,contextual,Escolha orçamentária agregada de defesa; não identifica a parcela naval nem uma política marítima
+gasto_militar_usd,,Recursos de defesa,contextual,Despesa militar total em dólares correntes; sem parcela naval; não comparável entre décadas sem correção
+pib_usd,,Escala econômica,contextual,Denominador e escala de comparação; dólares correntes
+populacao,IV. Número da população,,aproximação grosseira,"Mahan se refere à população voltada às atividades marítimas, não à população total"
+trafego_conteineres_teu,,Portos,indireto,Movimento portuário de contêineres; não mede a conformação física da costa
+transporte_pct_exportacoes_servicos,,Dependência de serviços de transporte,indireto,Inclui todos os modais; sensível à composição da cesta de serviços exportados
+transporte_pct_importacoes_servicos,,Dependência de serviços de transporte,indireto,Inclui todos os modais e não identifica bandeira nem propriedade dos navios
