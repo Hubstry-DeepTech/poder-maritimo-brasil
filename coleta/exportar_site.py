@@ -1,0 +1,205 @@
+"""Exporta os agregados das views para o site estático (PMB-DASHBOARD-01, M04).
+
+- Lê só as views analíticas (nunca tabelas brutas), com teto de bytes por consulta.
+- Grava JSON e CSV num diretório temporário e valida antes de publicar.
+- Só copia para site/dados/ se todos os conjuntos passarem na validação E o conteúdo
+  tiver mudado (hash dos dados): evita exportações duplicadas.
+- A cópia local é sequencial, não atômica. A integridade da publicação vem da ordem do
+  workflow: o commit em site/dados/ e a implantação no Pages só rodam se todas as
+  etapas anteriores (exportação, validação dos hashes, testes) tiverem sucesso.
+- Valores ausentes ficam null (JSON) ou vazios (CSV), nunca zero.
+- O site não recebe credenciais nem acesso ao BigQuery: só arquivos estáticos.
+
+Uso:  python coleta/exportar_site.py            (exporta, se houver mudança)
+      python coleta/exportar_site.py --validar  (valida site/dados existente, sem nuvem)
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from comum import GIT_SHA, RAIZ, RUN_ID, carregar_config, log
+from seguro import consultar, ident, tabela_fq, validar_cfg
+
+DESTINO = RAIZ / "site" / "dados"
+
+# nome -> (view, colunas, ordem, filtro, mínimo de linhas)
+CONJUNTOS = {
+    "frota_bandeira": ("v_frota_bandeira",
+                       ["pais_iso3", "pais", "ano", "tipo_navio_cod", "tipo_navio", "total_frota", "mil_tpb",
+                        "mil_gt", "navios", "pct_mundo", "nota", "ausencia"],
+                       "pais_iso3, ano, tipo_navio_cod", "total_frota OR pais_iso3 = 'BRA'", 200),
+    "bandeira_propriedade": ("v_bandeira_vs_propriedade",
+                             ["pais_iso3", "pais", "ano", "bandeira_mil_tpb", "propria_mil_tpb",
+                              "propria_bandeira_nacional_mil_tpb", "bandeira_detalhada",
+                              "razao_bandeira_propriedade", "pct_propria_sob_bandeira_estrangeira"],
+                             "pais_iso3, ano", None, 50),
+    "poder_naval": ("v_poder_naval",
+                    ["pais_iso3", "pais", "ano", "tonelagem_total", "participacao_tonelagem_mundial",
+                     "navy_strength", "navios_total", "porta_avioes", "encouracados",
+                     "submarinos_nucleares_ataque", "submarinos_diesel", "navios_acima_10mil_t"],
+                    "pais_iso3, ano", None, 700),
+    "indicadores": ("v_painel_paises",
+                    ["pais_iso3", "pais", "ano", "conectividade_linhas_regulares", "trafego_conteineres_teu",
+                     "comercio_pct_pib", "exportacoes_usd", "pib_usd", "transporte_pct_importacoes_servicos",
+                     "transporte_pct_exportacoes_servicos", "gasto_militar_pct_pib", "gasto_militar_usd",
+                     "populacao", "area_terrestre_km2"],
+                    "pais_iso3, ano", None, 300),
+    "dependencia_fretes": ("v_dependencia_fretes",
+                           ["pais_iso3", "pais", "ano", "transporte_pct_importacoes_servicos",
+                            "transporte_pct_exportacoes_servicos", "indice_dependencia"],
+                           "pais_iso3, ano", None, 100),
+    "mahan_cobertura": ("v_mahan_cobertura", ["ordem", "elemento", "indicadores", "situacao"], "ordem", None, 6),
+    "mahan_indicadores": ("v_elementos_mahan",
+                          ["nome_indicador", "elemento_mahan", "categoria_complementar", "natureza", "justificativa"],
+                          "nome_indicador", None, 5),
+}
+
+FONTES = {
+    "wdi": {"nome": "Banco Mundial, World Development Indicators", "licenca": "CC BY 4.0",
+            "url_licenca": "https://datacatalog.worldbank.org/search/dataset/0037712"},
+    "unctad": {"nome": "UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)",
+               "licenca": "CC BY 3.0 IGO", "url_licenca": "https://unctadstat.unctad.org/EN/About.html"},
+    "crisher_souva": {"nome": "Crisher & Souva, Power at Sea 2.0 (Harvard Dataverse, doi:10.7910/DVN/CW50N0)",
+                      "licenca": "CC0 1.0", "url_licenca": "https://doi.org/10.7910/DVN/CW50N0"},
+}
+
+
+def sql_conjunto(p: str, d: str, nome: str) -> str:
+    view, colunas, ordem, filtro, _ = CONJUNTOS[nome]
+    distinct = "DISTINCT " if nome == "mahan_indicadores" else ""
+    where = f" WHERE {filtro}" if filtro else ""
+    for c in colunas:
+        ident(c)
+    return f"SELECT {distinct}{', '.join(colunas)} FROM {tabela_fq(p, d, view)}{where} ORDER BY {ordem}"  # nosec B608
+
+
+def normalizar(valor):
+    """JSON aceita só tipos simples; ausência permanece None (null), nunca zero."""
+    if valor is None or isinstance(valor, (bool, int, str)):
+        return valor
+    if isinstance(valor, float):
+        return None if valor != valor else round(valor, 6)  # NaN vira null
+    if hasattr(valor, "isoformat"):
+        return valor.isoformat()
+    return str(valor)
+
+
+def validar_conjunto(nome: str, linhas: list[dict]) -> list[str]:
+    """Erros de validação de um conjunto (lista vazia = válido)."""
+    _, colunas, _, _, minimo = CONJUNTOS[nome]
+    erros = []
+    if len(linhas) < minimo:
+        erros.append(f"{nome}: {len(linhas)} linhas, mínimo {minimo}")
+    for i, r in enumerate(linhas[:5000]):
+        if list(r.keys()) != colunas:
+            erros.append(f"{nome}: colunas inesperadas na linha {i}")
+            break
+    if "pais_iso3" in colunas and "ano" in colunas and nome != "frota_bandeira":
+        chaves = [(r["pais_iso3"], r["ano"]) for r in linhas]
+        if len(chaves) != len(set(chaves)):
+            erros.append(f"{nome}: chave (país, ano) duplicada")
+    return erros
+
+
+def gravar(dir_: Path, nome: str, linhas: list[dict]) -> dict:
+    colunas = CONJUNTOS[nome][1]
+    j, c = dir_ / f"{nome}.json", dir_ / f"{nome}.csv"
+    j.write_text(json.dumps(linhas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    with open(c, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=colunas)
+        w.writeheader()
+        w.writerows({k: ("" if v is None else v) for k, v in r.items()} for r in linhas)
+    return {"linhas": len(linhas),
+            "sha256_json": hashlib.sha256(j.read_bytes()).hexdigest(),
+            "sha256_csv": hashlib.sha256(c.read_bytes()).hexdigest()}
+
+
+def hash_dados(arquivos: dict[str, dict]) -> str:
+    base = json.dumps({k: v["sha256_json"] for k, v in sorted(arquivos.items())}, sort_keys=True)
+    return hashlib.sha256(base.encode()).hexdigest()
+
+
+def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
+    """Substitui site/dados se o conteúdo mudou. Devolve True se publicou."""
+    meta_atual = DESTINO / "metadados.json"
+    novo_hash = hash_dados(arquivos)
+    if meta_atual.exists():
+        try:
+            if json.loads(meta_atual.read_text(encoding="utf-8")).get("hash_dados") == novo_hash:
+                log.info("dados inalterados (hash %s): nada a publicar", novo_hash[:12])
+                return False
+        except (ValueError, OSError):
+            pass
+    meta = {
+        "atualizado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "ultima_coleta": ultima_coleta,
+        "run_id": RUN_ID,
+        "git_commit": GIT_SHA,
+        "hash_dados": novo_hash,
+        "arquivos": arquivos,
+        "fontes": FONTES,
+        "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS.",
+    }
+    (tmp / "metadados.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    DESTINO.mkdir(parents=True, exist_ok=True)
+    for f in tmp.iterdir():
+        shutil.copy2(f, DESTINO / f.name)
+    log.info("site/dados atualizado (hash %s)", novo_hash[:12])
+    return True
+
+
+def validar_publicado() -> list[str]:
+    """Valida o conteúdo já publicado em site/dados (sem nuvem)."""
+    erros = []
+    meta = json.loads((DESTINO / "metadados.json").read_text(encoding="utf-8"))
+    for nome, info in meta["arquivos"].items():
+        j = DESTINO / f"{nome}.json"
+        if hashlib.sha256(j.read_bytes()).hexdigest() != info["sha256_json"]:
+            erros.append(f"{nome}.json não confere com o hash do metadados")
+        erros += validar_conjunto(nome, json.loads(j.read_text(encoding="utf-8")))
+    return erros
+
+
+def main(argv: list[str]) -> int:
+    if "--validar" in argv:
+        erros = validar_publicado()
+        for e in erros:
+            print(f"::error::{e}")
+        return 1 if erros else 0
+    from comum import _bq
+    cfg = validar_cfg(carregar_config())
+    p, d = cfg["gcp"]["projeto"], cfg["gcp"]["dataset"]
+    bq = _bq(cfg)
+    arquivos, erros = {}, []
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        for nome in CONJUNTOS:
+            linhas = [{k: normalizar(v) for k, v in dict(r).items()}
+                      for r in consultar(bq, sql_conjunto(p, d, nome)).result()]
+            e = validar_conjunto(nome, linhas)
+            if e:
+                erros += e
+                continue
+            arquivos[nome] = gravar(tmp, nome, linhas)
+        if erros:
+            for e in erros:
+                print(f"::error title=exportação rejeitada::{e}")
+            print("::warning::site/dados mantido na última publicação válida")
+            return 1
+        ultima = list(consultar(bq, f"SELECT MAX(execucao) AS e FROM {tabela_fq(p, d, 'manifesto')} "  # nosec B608
+                                    "WHERE fonte IN ('wdi','unctad','crisher_souva') AND estado = 'SUCESSO'").result())[0]["e"]
+        publicado = publicar(tmp, arquivos, normalizar(ultima))
+    print(f"::notice title=exportação::{'publicada' if publicado else 'sem mudanças'}; "
+          + "; ".join(f"{k}: {v['linhas']} linhas" for k, v in arquivos.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poder Marítimo Brasileiro: análise comparada de dados públicos</title>
+<meta name="description" content="Painéis de dados públicos sobre marinha mercante, propriedade da frota, poder naval e indicadores econômicos do Brasil, comparados a Reino Unido, Estados Unidos, Japão e China.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+  <div class="envoltorio">
+    <a class="marca" href="./"><img class="marca-icone" src="assets/marca/hubstry-icone-64.png" alt="" width="28" height="28">Poder Marítimo Brasileiro</a>
+    <nav class="principal" aria-label="Navegação principal">
+      <ul>
+        <li><a href="#frota">Frota</a></li>
+        <li><a href="#propriedade">Bandeira e propriedade</a></li>
+        <li><a href="#naval">Poder naval</a></li>
+        <li><a href="#indicadores">Indicadores</a></li>
+        <li><a href="#mahan">Condições de Mahan</a></li>
+        <li><a href="#downloads">Dados</a></li>
+        <li><a href="metodologia.html">Metodologia</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" class="envoltorio">
+  <section class="abertura">
+    <h1>Poder Marítimo Brasileiro: análise comparada de dados públicos</h1>
+    <p>Séries públicas sobre a marinha mercante, a propriedade da frota, o poder naval e a inserção econômica do Brasil, comparadas às de Reino Unido, Estados Unidos, Japão e China.</p>
+    <p>Os dados vêm do Banco Mundial, da Conferência das Nações Unidas sobre Comércio e Desenvolvimento (UNCTAD, United Nations Conference on Trade and Development) e da base naval Power at Sea 2.0.</p>
+    <div class="aviso" role="note">
+      <strong>Pesquisa em andamento.</strong> Os painéis descrevem dados; não demonstram hipóteses. A interpretação teórica (Mahan e Richmond) e as hipóteses causais ainda estão em investigação. Nenhum gráfico deve ser lido como conclusão científica definitiva, e o site não calcula um índice sintético de Poder Marítimo.
+    </div>
+    <p class="meta-atualizacao" id="meta-atualizacao">Carregando a data da última atualização…</p>
+  </section>
+
+  <form class="filtros" id="filtros-globais" aria-label="Filtros dos painéis comparativos">
+    <fieldset>
+      <legend>Países (comparação)</legend>
+      <div class="paises" id="filtro-paises"></div>
+    </fieldset>
+    <div>
+      <label for="ano-ini">Ano inicial</label>
+      <input type="number" id="ano-ini" min="1865" max="2030" step="1">
+    </div>
+    <div>
+      <label for="ano-fim">Ano final</label>
+      <input type="number" id="ano-fim" min="1865" max="2030" step="1">
+    </div>
+  </form>
+
+  <section class="painel" id="frota" aria-labelledby="t-frota">
+    <h2 id="t-frota">1. Frota mercante sob bandeira</h2>
+    <p class="subtitulo">Navios registrados sob a bandeira de cada país (UNCTAD). Registro não é propriedade: um navio sob bandeira brasileira pode ter dono estrangeiro, e vice-versa (painel 2).</p>
+    <div class="filtros">
+      <div>
+        <label for="frota-medida">Medida</label>
+        <select id="frota-medida">
+          <option value="pct_mundo">Participação na frota mundial (% do porte bruto)</option>
+          <option value="mil_tpb">Porte bruto (mil toneladas, TPB)</option>
+          <option value="mil_gt">Arqueação bruta (mil GT)</option>
+          <option value="navios">Número de navios</option>
+        </select>
+      </div>
+    </div>
+    <figure>
+      <div class="grafico"><canvas id="g-frota" role="img" aria-label="Frota sob bandeira por país e ano"></canvas></div>
+      <figcaption class="nota" id="n-frota"></figcaption>
+    </figure>
+    <details class="tabela"><summary>Ver os dados em tabela</summary><div class="rolagem" id="t-frota-dados"></div></details>
+
+    <h3 class="sub">Brasil: frota sob bandeira nacional por tipo de navio</h3>
+    <figure>
+      <div class="grafico"><canvas id="g-frota-tipos" role="img" aria-label="Frota sob bandeira brasileira por tipo de navio"></canvas></div>
+      <figcaption class="nota">Mesma medida escolhida acima (a participação mundial usa o porte bruto). Os tipos somam o total; o total não é somado aos tipos.</figcaption>
+    </figure>
+    <details class="tabela"><summary>Ver os dados em tabela</summary><div class="rolagem" id="t-frota-tipos-dados"></div></details>
+  </section>
+
+  <section class="painel" id="propriedade" aria-labelledby="t-propriedade">
+    <h2 id="t-propriedade">2. Bandeira de registro × propriedade efetiva</h2>
+    <p class="subtitulo">Compara a frota registrada sob a bandeira do país com a frota cujos donos efetivos (beneficiários finais) são empresas do país, em qualquer bandeira. Série da UNCTAD a partir de 2014.</p>
+    <div class="filtros">
+      <div>
+        <label for="prop-pais">País</label>
+        <select id="prop-pais"></select>
+      </div>
+    </div>
+    <figure>
+      <div class="grafico"><canvas id="g-propriedade" role="img" aria-label="Frota sob bandeira e frota de propriedade efetiva"></canvas></div>
+      <figcaption class="nota" id="n-propriedade"></figcaption>
+    </figure>
+    <details class="tabela"><summary>Ver os dados em tabela</summary><div class="rolagem" id="t-propriedade-dados"></div></details>
+  </section>
+
+  <section class="painel" id="naval" aria-labelledby="t-naval">
+    <h2 id="t-naval">3. Poder naval comparado</h2>
+    <p class="subtitulo">Dimensão material das marinhas de guerra segundo a base Power at Sea 2.0 (Crisher &amp; Souva), de 1865 a 2025. Capacidade naval é só uma parte do Poder Marítimo: não inclui marinha mercante, portos, comércio nem instituições.</p>
+    <div class="filtros">
+      <div>
+        <label for="naval-medida">Medida</label>
+        <select id="naval-medida">
+          <option value="participacao_tonelagem_mundial">Participação na tonelagem naval mundial</option>
+          <option value="tonelagem_total">Tonelagem naval total (t)</option>
+          <option value="navios_total">Número de navios de guerra</option>
+          <option value="navy_strength">Força naval (medida dos autores)</option>
+          <option value="navios_acima_10mil_t">Navios acima de 10 mil t</option>
+          <option value="porta_avioes">Porta-aviões</option>
+          <option value="submarinos_diesel">Submarinos convencionais (diesel)</option>
+          <option value="submarinos_nucleares_ataque">Submarinos nucleares de ataque</option>
+        </select>
+      </div>
+    </div>
+    <figure>
+      <div class="grafico"><canvas id="g-naval" role="img" aria-label="Poder naval por país e ano"></canvas></div>
+      <figcaption class="nota" id="n-naval"></figcaption>
+    </figure>
+    <details class="tabela"><summary>Ver os dados em tabela</summary><div class="rolagem" id="t-naval-dados"></div></details>
+  </section>
+
+  <section class="painel" id="indicadores" aria-labelledby="t-indicadores">
+    <h2 id="t-indicadores">4. Indicadores econômicos, de fretes e de transportes</h2>
+    <p class="subtitulo">Indicadores do Banco Mundial (World Development Indicators). Cada um é contexto ou aproximação indireta; a natureza de cada indicador aparece abaixo do gráfico.</p>
+    <div class="filtros">
+      <div>
+        <label for="ind-medida">Indicador</label>
+        <select id="ind-medida"></select>
+      </div>
+    </div>
+    <figure>
+      <div class="grafico"><canvas id="g-indicadores" role="img" aria-label="Indicador selecionado por país e ano"></canvas></div>
+      <figcaption class="nota" id="n-indicadores"></figcaption>
+    </figure>
+    <details class="tabela"><summary>Ver os dados em tabela</summary><div class="rolagem" id="t-indicadores-dados"></div></details>
+  </section>
+
+  <section class="painel" id="mahan" aria-labelledby="t-mahan">
+    <h2 id="t-mahan">5. As seis condições de Mahan e o que os dados cobrem</h2>
+    <p class="subtitulo">Quadro de cobertura, não medição. Condições sem indicador adequado ficam declaradas como qualitativas, em vez de receberem números improvisados. Os indicadores não são somados nem ponderados.</p>
+    <div class="rolagem livre" id="t-mahan-cobertura"></div>
+    <h3 class="sub">Como cada indicador se relaciona com as condições</h3>
+    <div class="rolagem livre" id="t-mahan-indicadores"></div>
+  </section>
+
+  <section class="painel" id="downloads" aria-labelledby="t-downloads">
+    <h2 id="t-downloads">Dados para download</h2>
+    <p class="subtitulo">Agregados exportados das views analíticas, em JSON e CSV (UTF-8). Valores ausentes ficam vazios (CSV) ou nulos (JSON), nunca zero. O hash SHA-256 permite conferir a integridade de cada arquivo.</p>
+    <div class="rolagem livre downloads" id="t-downloads-lista"></div>
+    <p class="nota">Metadados da exportação: <a href="dados/metadados.json">metadados.json</a>. Manifestos de cada coleta (URL, hash e licença de cada arquivo bruto): <a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil/tree/main/manifestos">repositório, pasta manifestos</a>.</p>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="envoltorio">
+    <div class="marcas">
+      <span class="marca-hubstry">
+        <picture>
+          <source srcset="assets/marca/hubstry-logo-branco.png" media="(prefers-color-scheme: dark)">
+          <img src="assets/marca/hubstry-logo.png" alt="Hubstry" width="240" height="30">
+        </picture>
+      </span>
+      <span class="selo"><img src="assets/marca/nvidia-inception-program-badge.png" alt="NVIDIA Inception Program" width="150" height="65"></span>
+    </div>
+    <p class="nota-selo">A Hubstry Deep Tech, responsável pela infraestrutura, participa do programa NVIDIA Inception.</p>
+    <p>Autor responsável: Guilherme Gonçalves Machado. Infraestrutura: Hubstry Deep Tech. Assistência computacional de inteligência artificial (IA) na engenharia de dados.</p>
+    <p>Código sob PolyForm Noncommercial 1.0.0; textos e documentação sob CC BY-NC 4.0 (uso comercial vedado). Os dados de terceiros seguem as licenças das fontes: Banco Mundial (CC BY 4.0), UNCTAD (CC BY 3.0 IGO) e Power at Sea 2.0 (CC0 1.0). Detalhes na <a href="metodologia.html#licencas">metodologia</a>.</p>
+    <p>Código-fonte, relatórios e manifestos: <a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil">github.com/Hubstry-DeepTech/poder-maritimo-brasil</a>. Gráficos: Chart.js (licença MIT), servido localmente.</p>
+  </div>
+</footer>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

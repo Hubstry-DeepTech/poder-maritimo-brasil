@@ -1,0 +1,189 @@
+"""Testes do site estático e da exportação (PMB-DASHBOARD-01, M06). Offline: sem rede e sem nuvem."""
+import csv
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parent.parent
+SITE = RAIZ / "site"
+sys.path.insert(0, str(RAIZ / "coleta"))
+
+import exportar_site as ex  # noqa: E402
+
+PAGINAS = {p.name: p.read_text(encoding="utf-8") for p in SITE.glob("*.html")}
+SCRIPTS = {p.name: p.read_text(encoding="utf-8") for p in (SITE / "assets").glob("*.js")}
+TEXTOS_PUBLICOS = {**PAGINAS, **SCRIPTS, "README.md": (RAIZ / "README.md").read_text(encoding="utf-8")}
+
+
+# ------------------------------------------------ exportação (M04)
+
+def linha(nome, **valores):
+    return {c: valores.get(c) for c in ex.CONJUNTOS[nome][1]}
+
+
+def test_m04_exportacao_le_so_views_com_identificadores_validados():
+    for nome, (view, *_rest) in ex.CONJUNTOS.items():
+        assert view.startswith("v_"), nome
+        sql = ex.sql_conjunto("innate-gizmo-464917-m6", "poder_maritimo", nome)
+        assert f"`innate-gizmo-464917-m6.poder_maritimo.{view}`" in sql
+        assert sql.lstrip().upper().startswith("SELECT")
+        assert not re.search(r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|MERGE)\b", sql, re.I)
+    with pytest.raises(ValueError):
+        ex.sql_conjunto("projeto inválido", "poder_maritimo", "poder_naval")
+
+
+def test_m04_ausencia_permanece_nula_nunca_zero():
+    assert ex.normalizar(None) is None
+    assert ex.normalizar(float("nan")) is None
+    assert ex.normalizar(0.0) == 0.0
+    assert ex.normalizar(1.23456789) == 1.234568
+
+
+def test_m04_csv_grava_ausencia_como_vazio(tmp_path):
+    linhas = [linha("mahan_cobertura", ordem=1, elemento="I", indicadores=None, situacao="qualitativa")]
+    ex.gravar(tmp_path, "mahan_cobertura", linhas)
+    r = list(csv.DictReader(open(tmp_path / "mahan_cobertura.csv", encoding="utf-8")))
+    assert r[0]["indicadores"] == "" and json.loads((tmp_path / "mahan_cobertura.json").read_text())[0]["indicadores"] is None
+
+
+def test_m04_validacao_rejeita_poucas_linhas_colunas_e_chaves_duplicadas():
+    assert ex.validar_conjunto("mahan_cobertura", [])  # mínimo de linhas
+    boas = [linha("poder_naval", pais_iso3="BRA", ano=a) for a in range(1900, 1900 + 700)]
+    assert ex.validar_conjunto("poder_naval", boas) == []
+    assert any("duplicada" in e for e in ex.validar_conjunto("poder_naval", boas + [boas[0]]))
+    tortas = [dict(r, extra=1) for r in boas]
+    assert any("colunas" in e for e in ex.validar_conjunto("poder_naval", tortas))
+
+
+def test_m04_dados_inalterados_nao_republicam_e_falha_preserva_publicacao(tmp_path, monkeypatch):
+    destino = tmp_path / "dados"
+    monkeypatch.setattr(ex, "DESTINO", destino)
+    linhas = [linha("mahan_cobertura", ordem=i, elemento=str(i), situacao="q") for i in range(1, 7)]
+
+    def exportar_para(dir_):
+        dir_.mkdir(exist_ok=True)
+        return {"mahan_cobertura": ex.gravar(dir_, "mahan_cobertura", linhas)}
+
+    assert ex.publicar(tmp_path / "t1", exportar_para(tmp_path / "t1"), "2026-12-16") is True
+    meta = json.loads((destino / "metadados.json").read_text(encoding="utf-8"))
+    assert ex.publicar(tmp_path / "t2", exportar_para(tmp_path / "t2"), "2026-12-17") is False
+    assert json.loads((destino / "metadados.json").read_text(encoding="utf-8")) == meta  # nada regravado
+    assert ex.validar_publicado() == []
+    # Adulteração detectada pelo hash.
+    (destino / "mahan_cobertura.json").write_text("[]", encoding="utf-8")
+    assert any("hash" in e for e in ex.validar_publicado())
+
+
+def test_m04_metadados_registram_licencas_conferidas_nas_fontes():
+    assert ex.FONTES["wdi"]["licenca"] == "CC BY 4.0"
+    assert ex.FONTES["unctad"]["licenca"] == "CC BY 3.0 IGO"
+    assert ex.FONTES["crisher_souva"]["licenca"] == "CC0 1.0"
+
+
+# ------------------------------------------------ site estático (M01, M02, M03, M06)
+
+def test_m01_site_estatico_sem_recursos_externos_nem_cdn():
+    for nome, html in PAGINAS.items():
+        for src in re.findall(r'<(?:script|link)[^>]+(?:src|href)="([^"]+)"', html):
+            assert not src.startswith(("http:", "https:", "//")), f"{nome}: recurso externo {src}"
+        assert "Content-Security-Policy" in html and "script-src 'self'" in html, nome
+        assert 'style="' not in html and "<style" not in html, f"{nome}: estilo inline bloqueado pela CSP"
+        assert "<script>" not in html, f"{nome}: script inline bloqueado pela CSP"
+        assert 'lang="pt-BR"' in html
+    assert (SITE / "vendor" / "chart.umd.min.js").stat().st_size > 100_000
+    assert "MIT" in (SITE / "vendor" / "CHARTJS-LICENSE.md").read_text(encoding="utf-8")
+
+
+def test_m01_links_locais_apontam_para_arquivos_existentes():
+    for nome, html in PAGINAS.items():
+        for href in re.findall(r'(?:href|src)="([^"#:]+)(?:#[^"]*)?"', html):
+            if href in ("./",) or href.startswith("dados/"):
+                continue
+            assert (SITE / href).exists(), f"{nome}: link quebrado {href}"
+
+
+def test_m02_cinco_paineis_e_controles_referenciados_existem():
+    html = PAGINAS["index.html"]
+    for secao in ("frota", "propriedade", "naval", "indicadores", "mahan", "downloads"):
+        assert f'id="{secao}"' in html
+    ids_js = set(re.findall(r'\$\("([a-z0-9-]+)"\)', SCRIPTS["app.js"]))
+    ids_js |= set(re.findall(r'(?:grafico|tabela)\("([a-z0-9-]+)"', SCRIPTS["app.js"]))
+    faltando = {i for i in ids_js if f'id="{i}"' not in html}
+    assert not faltando, faltando
+
+
+def test_m02_sem_indice_sintetico_e_sem_eixo_duplo():
+    js = SCRIPTS["app.js"]
+    assert "yAxisID" not in js and "y1" not in js
+    assert not re.search(r"indice_poder_maritimo|índice sintético calculado", js, re.I)
+    assert "não calcula um índice sintético" in PAGINAS["index.html"]
+
+
+def test_m02_texto_de_dados_nunca_entra_por_innerhtml():
+    for nome, js in SCRIPTS.items():
+        assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "eval(" not in js, nome
+
+
+def test_m03_metodologia_tem_as_secoes_exigidas():
+    html = PAGINAS["metodologia.html"]
+    for secao in ("objetivos", "fundamentacao", "fontes", "dicionario", "cobertura", "tratamento",
+                  "limitacoes", "antaq", "proveniencia", "licencas"):
+        assert f'id="{secao}"' in html, secao
+    assert "em investigação" in html.lower() or "em teste" in html.lower()
+    assert "1946" in html and "1947" in html  # Richmond: 1ª edição e reimpressão corrigida
+
+
+def test_m05_sem_mencao_institucional_nao_autorizada_nem_dados_pessoais():
+    proibidos = re.compile(r"AQUASEG|AQUALAB|UFSC|Lebre|Universidade Federal de Santa Catarina", re.I)
+    cpf = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
+    for nome, texto in TEXTOS_PUBLICOS.items():
+        assert not proibidos.search(texto), nome
+        assert not cpf.search(texto), nome
+
+
+def test_m06_nenhuma_credencial_no_site():
+    padroes = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\"private_key\"|AIza[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}"
+                         r"|github_pat_|\"client_email\"|ya29\.|bigquery\.googleapis\.com", re.I)
+    for p in SITE.rglob("*"):
+        if p.is_file() and p.suffix in {".html", ".js", ".css", ".json", ".csv", ".md"} and p.parent.name != "vendor":
+            assert not padroes.search(p.read_text(encoding="utf-8", errors="ignore")), p
+
+
+# ------------------------------------------------ dados publicados (quando existirem)
+
+DADOS = SITE / "dados"
+
+
+@pytest.mark.skipif(not (DADOS / "metadados.json").exists(), reason="site/dados ainda não exportado")
+def test_m06_dados_publicados_conferem_com_hashes_e_csv():
+    assert ex.validar_publicado() == []
+    meta = json.loads((DADOS / "metadados.json").read_text(encoding="utf-8"))
+    assert set(meta["arquivos"]) == set(ex.CONJUNTOS)
+    for nome, info in meta["arquivos"].items():
+        js = json.loads((DADOS / f"{nome}.json").read_text(encoding="utf-8"))
+        cs = list(csv.DictReader(open(DADOS / f"{nome}.csv", encoding="utf-8")))
+        assert len(js) == len(cs) == info["linhas"], nome
+        assert hashlib.sha256((DADOS / f"{nome}.csv").read_bytes()).hexdigest() == info["sha256_csv"]
+
+
+# ------------------------------------------------ correções da auditoria do PR #13
+
+def test_r01_exportacao_autenticada_so_na_main():
+    import yaml
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/site.yml", encoding="utf-8"))
+    gatilhos = wf.get("on", wf.get(True))
+    assert gatilhos["push"]["branches"] == ["main"]
+    for nome, job in wf["jobs"].items():
+        usa_gcp = any("google-github-actions/auth" in str(p.get("uses", "")) for p in job.get("steps", []))
+        if usa_gcp or nome in ("exportar", "publicar"):
+            assert job.get("if") == "github.ref == 'refs/heads/main'", nome
+
+
+def test_r02_diferenca_de_participacoes_nao_e_apresentada_como_dependencia_maritima():
+    textos = SCRIPTS["app.js"] + PAGINAS["index.html"] + PAGINAS["metodologia.html"]
+    assert not re.search(r"depend[eê]ncia mar[ií]tima", textos, re.I)
+    assert "Diferença entre as participações do transporte" in SCRIPTS["app.js"]
