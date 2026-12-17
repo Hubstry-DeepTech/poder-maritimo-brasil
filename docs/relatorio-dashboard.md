@@ -182,3 +182,15 @@ Custo incremental estimado: zero.
 | R04: licença específica do dataset | Workflow `licencas.yml` com leitura do registro da versão do DOI (seção 5.1) |
 
 Identidade visual: logotipo da Hubstry no rodapé (versão clara e escura), ícone como favicon e no cabeçalho, e selo do NVIDIA Inception Program no rodapé, com a frase "A Hubstry Deep Tech, responsável pela infraestrutura, participa do programa NVIDIA Inception". O selo é o arquivo oficial para tela, sem alteração, sobre fundo branco também no modo escuro.
+
+### Resultado da verificação R04 (execução 50149738864, commit 4aff1df)
+
+| Campo do registro da versão | Valor |
+|---|---|
+| Versão | 2.0 (RELEASED), publicada em 28/05/2026 |
+| Licença | CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0) |
+| Termos de uso adicionais | nenhum |
+| Termos de acesso | nenhum |
+| Arquivos restritos | 0 |
+
+Execuções sobre o commit 4aff1df: CI, CodeQL e o workflow de licenças aprovados. O workflow do site não foi disparado na branch, como exige o R01.
