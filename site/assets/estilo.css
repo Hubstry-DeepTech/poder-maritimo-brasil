@@ -95,7 +95,7 @@ details.tabela summary { cursor: pointer; font-size: .92rem; color: var(--acento
 table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--grade); text-align: right; white-space: nowrap; }
 th:first-child, td:first-child, th.texto, td.texto { text-align: left; }
-td.texto { white-space: normal; min-width: 14rem; }
+th.texto, td.texto { white-space: normal; min-width: 9rem; }
 thead th { position: sticky; top: 0; background: var(--superficie-2); color: var(--texto-2); font-weight: 600; }
 td.ausente { color: var(--texto-2); }
 
@@ -114,3 +114,6 @@ footer.rodape p { margin: .3rem 0; max-width: 90ch; }
 @media (forced-colors: active) { .paises .amostra { forced-color-adjust: none; } }
 .rolagem.livre { max-height: none; }
 h3.sub { margin-top: 1.5rem; font-size: 1.05rem; color: var(--texto); }
+.filtros > div { max-width: 100%; }
+.filtros select { max-width: 100%; }
+@media (max-width: 520px) { .grafico { padding: .4rem; } body { font-size: 16px; } }

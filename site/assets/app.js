@@ -8,11 +8,11 @@
   "use strict";
 
   const PAISES = [
-    { iso: "BRA", nome: "Brasil", cor: "--s-bra", ponto: "circle" },
-    { iso: "GBR", nome: "Reino Unido", cor: "--s-gbr", ponto: "rect" },
-    { iso: "USA", nome: "Estados Unidos", cor: "--s-usa", ponto: "triangle" },
-    { iso: "JPN", nome: "Japão", cor: "--s-jpn", ponto: "rectRot" },
-    { iso: "CHN", nome: "China", cor: "--s-chn", ponto: "star" },
+    { iso: "BRA", nome: "Brasil", de: "do Brasil", cor: "--s-bra", ponto: "circle" },
+    { iso: "GBR", nome: "Reino Unido", de: "do Reino Unido", cor: "--s-gbr", ponto: "rect" },
+    { iso: "USA", nome: "Estados Unidos", de: "dos Estados Unidos", cor: "--s-usa", ponto: "triangle" },
+    { iso: "JPN", nome: "Japão", de: "do Japão", cor: "--s-jpn", ponto: "rectRot" },
+    { iso: "CHN", nome: "China", de: "da China", cor: "--s-chn", ponto: "star" },
     { iso: "WLD", nome: "Mundo (referência)", cor: "--s-wld", ponto: "line", tracejado: true },
   ];
   const TIPOS_NAVIO = {
@@ -76,7 +76,7 @@
   }
   function formatarEixo(v, tipo) {
     if (tipo === "pct") return F.pct.format(v) + "%";
-    return Math.abs(v) >= 10000 ? F.compacto.format(v) : F.dec.format(v);
+    return Math.abs(v) >= 1e6 ? F.compacto.format(v) : F.dec.format(v);
   }
 
   const estado = { dados: {}, meta: null, graficos: {} };
@@ -167,6 +167,16 @@
     const grade = css("--grade");
     const fmt = opcoes.fmt || "num";
     const poucas = series.length <= 4;
+    const xs = series.flatMap((s) => s.data.filter((p) => p.y !== null).map((p) => p.x));
+    const xMin = opcoes.xMin !== undefined ? opcoes.xMin : Math.min(...xs);
+    const xMax = opcoes.xMax !== undefined ? opcoes.xMax : Math.max(...xs);
+    // Todas as séries no mesmo domínio de anos (null onde não há dado): o tooltip
+    // por índice passa a mostrar um único valor por série para o ano apontado.
+    for (const s of series) {
+      const m = new Map(s.data.map((p) => [p.x, p.y]));
+      s.data = [];
+      for (let a = xMin; a <= xMax; a++) s.data.push({ x: a, y: m.has(a) ? m.get(a) : null });
+    }
     estado.graficos[id] = new Chart(canvas, {
       type: "line",
       data: {
@@ -192,12 +202,12 @@
         animation: false,
         parsing: false,
         normalized: true,
-        layout: { padding: { right: poucas ? 96 : 8 } },
-        interaction: { mode: "x", intersect: false },
+        layout: { padding: { right: poucas ? 112 : 8 } },
+        interaction: { mode: "index", intersect: false, axis: "x" },
         scales: {
           x: {
             type: "linear",
-            min: opcoes.xMin, max: opcoes.xMax,
+            min: xMin, max: xMax,
             ticks: { color: texto2, precision: 0, callback: (v) => String(v) },
             grid: { color: grade },
             title: { display: false },
@@ -330,8 +340,8 @@
     const p = PAISES.find((x) => x.iso === iso);
     const r = (estado.dados.bandeira_propriedade || []).filter((l) => l.pais_iso3 === iso);
     const series = [
-      { label: "Sob a bandeira de " + p.nome, curto: "Sob a bandeira", cor: "--s-par-a", ponto: "circle", data: serie(r, "bandeira_mil_tpb") },
-      { label: "De propriedade efetiva de empresas de " + p.nome + " (qualquer bandeira)", curto: "Propriedade efetiva", cor: "--s-par-b", ponto: "rect", data: serie(r, "propria_mil_tpb") },
+      { label: "Sob a bandeira " + p.de, curto: "Bandeira", cor: "--s-par-a", ponto: "circle", data: serie(r, "bandeira_mil_tpb") },
+      { label: "De propriedade efetiva de empresas " + p.de + " (qualquer bandeira)", curto: "Propriedade", cor: "--s-par-b", ponto: "rect", data: serie(r, "propria_mil_tpb") },
     ];
     grafico("g-propriedade", series, { rotuloY: "mil toneladas de porte bruto (TPB)", fmt: "num" });
     const linhas = r.filter((l) => noIntervalo(l.ano)).sort((a, b) => a.ano - b.ano);
@@ -347,7 +357,7 @@
     const detalhada = r.some((l) => l.bandeira_detalhada);
     $("n-propriedade").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration e Fleet ownership by country of beneficial ownership (CC BY 3.0 IGO). "
       + "As duas linhas medem frotas diferentes: a de bandeira pode incluir navios de donos estrangeiros, e a de propriedade inclui navios sob outras bandeiras. A razão entre elas é indicador indireto, não participação. "
-      + (detalhada ? "" : "A tabela de propriedade da UNCTAD não detalha a bandeira de " + p.nome + "; por isso a parcela própria sob bandeira nacional fica ausente (não é zero).");
+      + (detalhada ? "" : "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + "; por isso a parcela própria sob bandeira nacional fica ausente (não é zero).");
   }
 
   /* ---------- painel 3: poder naval ---------- */
@@ -469,6 +479,7 @@
     INDICADORES.forEach((i) => ind.appendChild(el("option", { value: i[0] }, i[1] + " (" + i[2] + ")")));
     $("ano-ini").placeholder = "todos";
     $("ano-fim").placeholder = "todos";
+    $("filtros-globais").addEventListener("submit", (e) => e.preventDefault());
   }
 
   function desenhar() {

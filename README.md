@@ -30,21 +30,25 @@ fontes públicas ──► GitHub Actions ──► Google Cloud Storage (bruto,
                                                 │
                                                 ▼
                          BigQuery: tabelas brutas ──► views analíticas ──► Hex
+                                                              │
+                                                              ▼
+                                      agregados JSON/CSV ──► site estático (GitHub Pages)
 ```
 
 - O **GitHub Actions** executa a coleta mensalmente e sob demanda. A autenticação no Google Cloud usa federação de identidade (Workload Identity Federation), sem chave armazenada no repositório.
 - O **Google Cloud Storage (GCS)** foi configurado para armazenar, num *bucket* privado na região de São Paulo, os arquivos originais preservados pelos coletores, os arquivos tratados e os manifestos de execução. *Bucket* é o contêiner de armazenamento do serviço.
 - O **BigQuery** carrega as tabelas a partir do GCS, no dataset `poder_maritimo`. Sobre elas ficam as *views*: consultas salvas em linguagem de consulta estruturada (Structured Query Language, SQL) que entregam os indicadores prontos.
-- O **Hex**, plataforma de notebooks de dados, será usado para consultar o dataset com acesso de somente leitura. Há consultas prontas em [hex/consultas.sql](hex/consultas.sql). O painel público será indicado aqui após a validação dos dados.
+- O **Hex**, plataforma de notebooks de dados, consulta o dataset com acesso de somente leitura. Há consultas prontas em [hex/consultas.sql](hex/consultas.sql).
+- O **site estático** ([site/](site/)) apresenta cinco painéis, a metodologia e os downloads. Ele lê só agregados exportados das views para `site/dados/`; não tem servidor, banco de dados nem credenciais. Depois de cada coleta bem-sucedida, o workflow `site.yml` exporta os agregados, grava-os apenas se mudaram e publica o site no GitHub Pages. Endereço previsto: `https://poder-maritimo.hubstry.dev`. Detalhes em [docs/relatorio-dashboard.md](docs/relatorio-dashboard.md).
 
 ## Situação do projeto
 
 | Componente | Situação |
 |---|---|
-| Coleta: Banco Mundial; Conferência das Nações Unidas sobre Comércio e Desenvolvimento (UNCTAD); Agência Nacional de Transportes Aquaviários (ANTAQ); Crisher & Souva, *Power at Sea 2.0* | Coletores implementados; validação operacional pendente |
-| Views de indicadores por país, dependência de fretes e cabotagem | Implementadas; validação condicionada à primeira coleta |
-| Views de frota mercante, poder naval e gargalos portuários | A implementar sobre os dados da primeira coleta |
-| Manifestos públicos de auditoria | Em implantação |
+| Coleta: Banco Mundial; Conferência das Nações Unidas sobre Comércio e Desenvolvimento (UNCTAD); Crisher & Souva, *Power at Sea 2.0* | Em operação, com manifestos e controles |
+| Coleta: Agência Nacional de Transportes Aquaviários (ANTAQ) | Bloqueada: servidor de download sem resolução de DNS desde 16/12/2026 |
+| Views de indicadores, frota mercante, bandeira × propriedade e poder naval | Implementadas e validadas sobre dados reais |
+| Site estático com painéis, metodologia e downloads | Implementado; publicação no GitHub Pages pendente de configuração |
 | Bases complementares (construção naval, registro de embarcações, séries históricas) | Em levantamento |
 
 | View | Conteúdo |
