@@ -1,0 +1,49 @@
+name: Pacote de auditoria (somente leitura)
+
+# PMB-AUDITORIA-PUBLICA-01. Exporta tabelas tratadas e views, com esquema, contagem,
+# SHA-256 e SQL aplicado, para auditoria independente. Não altera nada no Google Cloud.
+# Resultado: artefato "pacote-auditoria-<execução>" desta execução (retenção de 90 dias).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_WIF_PROVIDER: projects/456475154490/locations/global/workloadIdentityPools/github/providers/github-oidc
+  GCP_SA_EMAIL: poder-maritimo-coleta@innate-gizmo-464917-m6.iam.gserviceaccount.com
+
+jobs:
+  pacote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: coleta/requirements-lock.txt
+      - run: pip install -r coleta/requirements-lock.txt
+      - run: python coleta/ambiente.py --verificar
+      - name: Autenticar no Google Cloud (sem chave)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SA_EMAIL }}
+      - name: Exportar pacote de leitura
+        working-directory: coleta
+        run: python exportar_auditoria.py "$RUNNER_TEMP/pacote-auditoria"
+      - name: Conferir que o pacote não contém credenciais
+        run: |
+          if zgrep -l -E -i 'BEGIN [A-Z ]*PRIVATE KEY|"private_key"|ya29\.|ghp_[0-9A-Za-z]{20}' "$RUNNER_TEMP"/pacote-auditoria/* ; then
+            echo "::error::possível credencial no pacote"; exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacote-auditoria-${{ github.run_id }}
+          path: ${{ runner.temp }}/pacote-auditoria
+          retention-days: 90
+          if-no-files-found: error

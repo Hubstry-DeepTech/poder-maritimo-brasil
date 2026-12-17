@@ -187,3 +187,40 @@ def test_r02_diferenca_de_participacoes_nao_e_apresentada_como_dependencia_marit
     textos = SCRIPTS["app.js"] + PAGINAS["index.html"] + PAGINAS["metodologia.html"]
     assert not re.search(r"depend[eê]ncia mar[ií]tima", textos, re.I)
     assert "Diferença entre as participações do transporte" in SCRIPTS["app.js"]
+
+
+# ------------------------------------------------ PMB-AUDITORIA-PUBLICA-01
+
+def test_a01_navios_acima_10mil_t_publica_os_dois_universos_rotulados():
+    sql = (RAIZ / "sql/07_poder_naval.sql").read_text(encoding="utf-8")
+    assert "TRIM(b.bigship10k)" in sql
+    assert "AS navios_acima_10mil_t," in sql
+    assert "TRIM(b.bigships10k_grandtotal)" in sql and "AS navios_acima_10mil_t_com_anfibios" in sql
+    assert "navios_acima_10mil_t_com_anfibios" in ex.CONJUNTOS["poder_naval"][1]
+    js, html = SCRIPTS["app.js"], PAGINAS["index.html"]
+    assert "contagem-base, sem anfíbios" in js and "base + anfíbios" in js
+    assert 'value="navios_acima_10mil_t_com_anfibios"' in html
+    assert not re.search(r'>Navios acima de 10 mil t<', html)  # rótulo sem universo
+
+
+def test_a02_comentario_sql_de_fretes_nao_fala_em_dependencia_estrangeira():
+    sql = (RAIZ / "sql/04_dependencia_fretes.sql").read_text(encoding="utf-8")
+    assert "Proxy de dependência" not in sql and "Valor positivo e alto" not in sql
+    assert "Não é medida de dependência" in sql
+
+
+def test_a03_fracao_estrangeira_nunca_inferida_como_complemento():
+    assert "não são inferidas como complemento" in SCRIPTS["app.js"]
+    assert "nunca inferida como complemento" in PAGINAS["metodologia.html"]
+
+
+def test_a04_pacote_de_auditoria_so_le_e_so_na_main():
+    import yaml
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/auditoria.yml", encoding="utf-8"))
+    gatilhos = wf.get("on", wf.get(True))
+    assert list(gatilhos) == ["workflow_dispatch"]
+    assert wf["permissions"] == {"contents": "read", "id-token": "write"}
+    assert wf["jobs"]["pacote"]["if"] == "github.ref == 'refs/heads/main'"
+    src = (RAIZ / "coleta/exportar_auditoria.py").read_text(encoding="utf-8")
+    assert not re.search(r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|MERGE|load_table|delete_table|upload)\b", src)
+    assert "dry_run=True" in src and "MAX_BYTES_FATURAVEIS" in src

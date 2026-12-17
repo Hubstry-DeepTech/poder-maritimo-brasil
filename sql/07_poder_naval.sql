@@ -11,6 +11,12 @@
 -- Interpretação: tonelagem e navy_strength medem a dimensão material das frotas
 -- militares segundo a metodologia dos autores. Não são medidas integrais do poder
 -- marítimo (que inclui marinha mercante, portos, comércio e instituições).
+--
+-- Navios acima de 10 mil t: a base traz duas contagens com universos diferentes.
+-- bigship10k (navios_acima_10mil_t) é a contagem-base dos autores; bigships10k_grandtotal
+-- (navios_acima_10mil_t_com_anfibios) soma a base e os navios anfíbios, segundo o rótulo
+-- do arquivo Stata. Diferem em 215 de 788 observações (ex.: Brasil 2025: 0 e 2). As duas
+-- são publicadas lado a lado, com o universo explícito; nenhuma substitui a outra.
 CREATE OR REPLACE VIEW `${projeto}.${dataset}.v_poder_naval` AS
 WITH base AS (
   SELECT
@@ -40,7 +46,8 @@ SELECT
   SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.battleships), '') AS FLOAT64) AS INT64) AS encouracados,
   SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.nukeattsubs), '') AS FLOAT64) AS INT64) AS submarinos_nucleares_ataque,
   SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.dieselsubs), '') AS FLOAT64) AS INT64) AS submarinos_diesel,
-  SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.bigship10k), '') AS FLOAT64) AS INT64) AS navios_acima_10mil_t
+  SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.bigship10k), '') AS FLOAT64) AS INT64) AS navios_acima_10mil_t,
+  SAFE_CAST(SAFE_CAST(NULLIF(TRIM(b.bigships10k_grandtotal), '') AS FLOAT64) AS INT64) AS navios_acima_10mil_t_com_anfibios
 FROM normalizada AS b
 JOIN `${projeto}.${dataset}.dim_paises` AS d ON d.cow = b.cow AND d.nacional
 WHERE b.ano IS NOT NULL;

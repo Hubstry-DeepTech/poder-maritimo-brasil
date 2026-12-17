@@ -32,7 +32,10 @@
     tonelagem_total: { rotulo: "toneladas", fmt: "num" },
     navios_total: { rotulo: "navios", fmt: "int" },
     navy_strength: { rotulo: "força naval (medida dos autores, adimensional)", fmt: "dec" },
-    navios_acima_10mil_t: { rotulo: "navios acima de 10 mil t", fmt: "int" },
+    navios_acima_10mil_t: { rotulo: "navios acima de 10 mil t (contagem-base, sem anfíbios)", fmt: "int",
+      nota: "Série bigship10k: contagem-base dos autores, sem navios anfíbios. A base também traz a série que inclui anfíbios (opção ao lado); os universos diferem e uma não substitui a outra." },
+    navios_acima_10mil_t_com_anfibios: { rotulo: "navios acima de 10 mil t (base + anfíbios)", fmt: "int",
+      nota: "Série bigships10k_grandtotal: contagem-base dos autores mais navios anfíbios. Difere da contagem-base em parte das observações; uma não substitui a outra." },
     porta_avioes: { rotulo: "porta-aviões", fmt: "int" },
     submarinos_diesel: { rotulo: "submarinos convencionais", fmt: "int" },
     submarinos_nucleares_ataque: { rotulo: "submarinos nucleares de ataque", fmt: "int" },
@@ -357,7 +360,7 @@
     const detalhada = r.some((l) => l.bandeira_detalhada);
     $("n-propriedade").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration e Fleet ownership by country of beneficial ownership (CC BY 3.0 IGO). "
       + "As duas linhas medem frotas diferentes: a de bandeira pode incluir navios de donos estrangeiros, e a de propriedade inclui navios sob outras bandeiras. A razão entre elas é indicador indireto, não participação. "
-      + (detalhada ? "" : "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + "; por isso a parcela própria sob bandeira nacional fica ausente (não é zero).");
+      + (detalhada ? "" : "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + "; por isso a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). Elas não são inferidas como complemento da razão entre as duas frotas.");
   }
 
   /* ---------- painel 3: poder naval ---------- */
@@ -381,6 +384,7 @@
     $("n-naval").textContent = "Fonte: Crisher & Souva, Power at Sea 2.0, Harvard Dataverse, doi:10.7910/DVN/CW50N0 (CC0 1.0). "
       + "Mede a dimensão material das marinhas de guerra segundo a metodologia dos autores; não mede o Poder Marítimo integral. "
       + (cobertura.length ? "Cobertura com dado no intervalo: " + cobertura.join("; ") + ". " : "")
+      + (m.nota ? m.nota + " " : "")
       + "Lacunas indicam ausência na base, não zero.";
   }
 
