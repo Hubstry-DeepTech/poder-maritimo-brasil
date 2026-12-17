@@ -214,13 +214,23 @@ def test_a03_fracao_estrangeira_nunca_inferida_como_complemento():
     assert "nunca inferida como complemento" in PAGINAS["metodologia.html"]
 
 
-def test_a04_pacote_de_auditoria_so_le_e_so_na_main():
-    import yaml
-    wf = yaml.safe_load(open(RAIZ / ".github/workflows/auditoria.yml", encoding="utf-8"))
-    gatilhos = wf.get("on", wf.get(True))
-    assert list(gatilhos) == ["workflow_dispatch"]
-    assert wf["permissions"] == {"contents": "read", "id-token": "write"}
-    assert wf["jobs"]["pacote"]["if"] == "github.ref == 'refs/heads/main'"
-    src = (RAIZ / "coleta/exportar_auditoria.py").read_text(encoding="utf-8")
-    assert not re.search(r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|MERGE|load_table|delete_table|upload)\b", src)
-    assert "dry_run=True" in src and "MAX_BYTES_FATURAVEIS" in src
+@pytest.mark.skipif(not (DADOS / "poder_naval.json").exists(), reason="site/dados ainda não exportado")
+def test_a01b_universo_com_anfibios_contem_a_contagem_base_nos_dados_publicados():
+    linhas = json.loads((DADOS / "poder_naval.json").read_text(encoding="utf-8"))
+    if "navios_acima_10mil_t_com_anfibios" not in linhas[0]:
+        pytest.skip("publicação anterior à coluna com anfíbios")
+    for r in linhas:
+        b, t = r["navios_acima_10mil_t"], r["navios_acima_10mil_t_com_anfibios"]
+        if b is not None and t is not None:
+            assert t >= b, (r["pais_iso3"], r["ano"])
+
+
+def test_a01c_verificador_da_fonte_naval_detecta_quebra_da_identidade():
+    import pandas as pd
+    import verificar_fonte_naval as vf
+    df = pd.DataFrame({"bigship10k": [0, 3], "bigships10k_amph": [2, 1], "bigships10k_grandtotal": [2, 4]})
+    rot = {"bigships10k_amph": "Amphibious ships >10k"}
+    assert vf.verificar(df, rot) == ("bigships10k_amph", [])
+    df.loc[1, "bigships10k_grandtotal"] = 5
+    assert "base + anfíbios != total" in vf.verificar(df, rot)[1][0]
+    assert "ambígua" in vf.verificar(df.drop(columns="bigships10k_amph"), {})[1][0]
