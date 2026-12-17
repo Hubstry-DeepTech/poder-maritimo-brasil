@@ -1,0 +1,44 @@
+name: Evidência de licenças (metadados públicos)
+
+# PMB-DASHBOARD-01, R04. Lê o registro público do dataset Power at Sea 2.0 no
+# Harvard Dataverse (versão específica do DOI, não a licença-padrão da instalação)
+# e publica licença, termos de uso e versão como anotações da execução.
+# Sem credenciais: só leitura de metadados públicos.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/licencas.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  power-at-sea:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Registro do dataset doi:10.7910/DVN/CW50N0
+        run: |
+          curl -sf -m 60 -A "poder-maritimo-brasil (pesquisa academica)" \
+            "https://dataverse.harvard.edu/api/datasets/:persistentId/?persistentId=doi:10.7910/DVN/CW50N0" -o registro.json
+          python3 - <<'EOF'
+          import json
+          v = json.load(open("registro.json"))["data"]["latestVersion"]
+          lic = v.get("license") or {}
+          itens = {
+              "versao": f"{v.get('versionNumber')}.{v.get('versionMinorNumber')} ({v.get('versionState')})",
+              "publicada_em": v.get("releaseTime"),
+              "licenca": lic.get("name"),
+              "uri_licenca": lic.get("uri"),
+              "termos_de_uso": v.get("termsOfUse"),
+              "termos_de_acesso": v.get("termsOfAccess"),
+              "restricoes": v.get("restrictions"),
+              "arquivos_restritos": sum(1 for f in v.get("files", []) if f.get("restricted")),
+          }
+          for k, val in itens.items():
+              print(f"::notice title=Power at Sea 2.0 {k}::{val}")
+          if lic.get("name") != "CC0 1.0":
+              print("::error::licença do dataset diferente de CC0 1.0")
+              raise SystemExit(1)
+          EOF

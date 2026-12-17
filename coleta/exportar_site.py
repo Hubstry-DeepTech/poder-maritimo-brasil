@@ -2,8 +2,11 @@
 
 - Lê só as views analíticas (nunca tabelas brutas), com teto de bytes por consulta.
 - Grava JSON e CSV num diretório temporário e valida antes de publicar.
-- Só substitui site/dados/ se a validação passar E o conteúdo tiver mudado
-  (hash dos dados): evita exportações duplicadas e preserva a última publicação válida.
+- Só copia para site/dados/ se todos os conjuntos passarem na validação E o conteúdo
+  tiver mudado (hash dos dados): evita exportações duplicadas.
+- A cópia local é sequencial, não atômica. A integridade da publicação vem da ordem do
+  workflow: o commit em site/dados/ e a implantação no Pages só rodam se todas as
+  etapas anteriores (exportação, validação dos hashes, testes) tiverem sucesso.
 - Valores ausentes ficam null (JSON) ou vazios (CSV), nunca zero.
 - O site não recebe credenciais nem acesso ao BigQuery: só arquivos estáticos.
 

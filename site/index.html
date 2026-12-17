@@ -7,14 +7,15 @@
 <meta name="description" content="Painéis de dados públicos sobre marinha mercante, propriedade da frota, poder naval e indicadores econômicos do Brasil, comparados a Reino Unido, Estados Unidos, Japão e China.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="topo">
   <div class="envoltorio">
-    <a class="marca" href="./">Poder Marítimo Brasileiro</a>
+    <a class="marca" href="./"><img class="marca-icone" src="assets/marca/hubstry-icone-64.png" alt="" width="28" height="28">Poder Marítimo Brasileiro</a>
     <nav class="principal" aria-label="Navegação principal">
       <ul>
         <li><a href="#frota">Frota</a></li>
@@ -158,6 +159,16 @@
 
 <footer class="rodape">
   <div class="envoltorio">
+    <div class="marcas">
+      <span class="marca-hubstry">
+        <picture>
+          <source srcset="assets/marca/hubstry-logo-branco.png" media="(prefers-color-scheme: dark)">
+          <img src="assets/marca/hubstry-logo.png" alt="Hubstry" width="240" height="30">
+        </picture>
+      </span>
+      <span class="selo"><img src="assets/marca/nvidia-inception-program-badge.png" alt="NVIDIA Inception Program" width="150" height="65"></span>
+    </div>
+    <p class="nota-selo">A Hubstry Deep Tech, responsável pela infraestrutura, participa do programa NVIDIA Inception.</p>
     <p>Autor responsável: Guilherme Gonçalves Machado. Infraestrutura: Hubstry Deep Tech. Assistência computacional de inteligência artificial (IA) na engenharia de dados.</p>
     <p>Código sob PolyForm Noncommercial 1.0.0; textos e documentação sob CC BY-NC 4.0 (uso comercial vedado). Os dados de terceiros seguem as licenças das fontes: Banco Mundial (CC BY 4.0), UNCTAD (CC BY 3.0 IGO) e Power at Sea 2.0 (CC0 1.0). Detalhes na <a href="metodologia.html#licencas">metodologia</a>.</p>
     <p>Código-fonte, relatórios e manifestos: <a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil">github.com/Hubstry-DeepTech/poder-maritimo-brasil</a>. Gráficos: Chart.js (licença MIT), servido localmente.</p>

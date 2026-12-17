@@ -168,3 +168,22 @@ def test_m06_dados_publicados_conferem_com_hashes_e_csv():
         cs = list(csv.DictReader(open(DADOS / f"{nome}.csv", encoding="utf-8")))
         assert len(js) == len(cs) == info["linhas"], nome
         assert hashlib.sha256((DADOS / f"{nome}.csv").read_bytes()).hexdigest() == info["sha256_csv"]
+
+
+# ------------------------------------------------ correções da auditoria do PR #13
+
+def test_r01_exportacao_autenticada_so_na_main():
+    import yaml
+    wf = yaml.safe_load(open(RAIZ / ".github/workflows/site.yml", encoding="utf-8"))
+    gatilhos = wf.get("on", wf.get(True))
+    assert gatilhos["push"]["branches"] == ["main"]
+    for nome, job in wf["jobs"].items():
+        usa_gcp = any("google-github-actions/auth" in str(p.get("uses", "")) for p in job.get("steps", []))
+        if usa_gcp or nome in ("exportar", "publicar"):
+            assert job.get("if") == "github.ref == 'refs/heads/main'", nome
+
+
+def test_r02_diferenca_de_participacoes_nao_e_apresentada_como_dependencia_maritima():
+    textos = SCRIPTS["app.js"] + PAGINAS["index.html"] + PAGINAS["metodologia.html"]
+    assert not re.search(r"depend[eê]ncia mar[ií]tima", textos, re.I)
+    assert "Diferença entre as participações do transporte" in SCRIPTS["app.js"]

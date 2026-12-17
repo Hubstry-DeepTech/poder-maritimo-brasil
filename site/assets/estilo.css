@@ -117,3 +117,10 @@ h3.sub { margin-top: 1.5rem; font-size: 1.05rem; color: var(--texto); }
 .filtros > div { max-width: 100%; }
 .filtros select { max-width: 100%; }
 @media (max-width: 520px) { .grafico { padding: .4rem; } body { font-size: 16px; } }
+.marca { display: inline-flex; align-items: center; gap: .55rem; }
+.marca-icone { width: 28px; height: 28px; border-radius: 6px; }
+.rodape .marcas { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; margin-bottom: .75rem; }
+.rodape .marca-hubstry img { width: 200px; height: auto; display: block; }
+.rodape .selo { background: #ffffff; border-radius: 6px; padding: .35rem .5rem; display: inline-block; line-height: 0; }
+.rodape .selo img { width: 150px; height: auto; }
+.rodape .nota-selo { font-size: .85rem; }

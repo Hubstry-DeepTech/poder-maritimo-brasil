@@ -42,7 +42,7 @@
     ["trafego_conteineres_teu", "Tráfego portuário de contêineres", "TEU (contêineres de 20 pés)", "num"],
     ["transporte_pct_importacoes_servicos", "Transporte nas importações de serviços", "% das importações de serviços", "pct"],
     ["transporte_pct_exportacoes_servicos", "Transporte nas exportações de serviços", "% das exportações de serviços", "pct"],
-    ["indice_dependencia", "Diferença entre transporte nas importações e nas exportações de serviços", "pontos percentuais", "dec"],
+    ["indice_dependencia", "Diferença entre as participações do transporte nas importações e nas exportações de serviços (todos os modais)", "pontos percentuais", "dec"],
     ["comercio_pct_pib", "Comércio de bens e serviços", "% do PIB", "pct"],
     ["exportacoes_usd", "Exportações de bens e serviços", "US$ correntes", "num"],
     ["pib_usd", "Produto Interno Bruto (PIB)", "US$ correntes", "num"],
@@ -56,7 +56,7 @@
     bandeira_propriedade: "Bandeira de registro × propriedade efetiva (UNCTAD), 2014 em diante",
     poder_naval: "Poder naval (Power at Sea 2.0), 1865 a 2025",
     indicadores: "Indicadores do Banco Mundial (WDI), país-ano",
-    dependencia_fretes: "Transporte nas importações e exportações de serviços e a diferença entre eles",
+    dependencia_fretes: "Participação do transporte nas importações e exportações de serviços e a diferença entre elas (todos os modais)",
     mahan_cobertura: "As seis condições de Mahan e a cobertura dos dados",
     mahan_indicadores: "Classificação de cada indicador em relação às condições",
   };
@@ -401,7 +401,7 @@
     const info = (estado.dados.mahan_indicadores || []).find((l) => l.nome_indicador === chave);
     let nota = "Fonte: Banco Mundial, World Development Indicators (CC BY 4.0). ";
     if (chave === "indice_dependencia") {
-      nota += "Diferença entre a fatia do transporte nas importações e nas exportações de serviços. Valor positivo: o país compra mais serviços de transporte do que vende, em termos relativos. São fatias de cestas diferentes; servem para comparar trajetórias, não medem o déficit em dólares. Inclui todos os modais.";
+      nota += "Diferença, em pontos percentuais, entre a participação dos serviços de transporte nas importações e nas exportações de serviços. Inclui todos os modais (marítimo, aéreo, terrestre e outros) e não identifica bandeira nem propriedade dos navios; por isso não é medida de dependência do transporte marítimo estrangeiro. Valor positivo: o transporte pesa mais na cesta de serviços importados do que na de exportados. São fatias de cestas diferentes; servem para comparar trajetórias, não medem déficit em dólares. O nome interno da coluna (indice_dependencia) foi mantido por compatibilidade.";
     } else if (info) {
       nota += "Natureza: " + info.natureza + (info.elemento_mahan ? " da condição " + info.elemento_mahan : "")
         + (info.categoria_complementar ? " (" + info.categoria_complementar + ")" : "") + ". " + info.justificativa + ".";

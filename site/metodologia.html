@@ -7,14 +7,15 @@
 <meta name="description" content="Objetivos, fundamentação preliminar, fontes, dicionário de dados, cobertura, tratamento, limitações, proveniência e licenças dos painéis Poder Marítimo Brasileiro.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="topo">
   <div class="envoltorio">
-    <a class="marca" href="./">Poder Marítimo Brasileiro</a>
+    <a class="marca" href="./"><img class="marca-icone" src="assets/marca/hubstry-icone-64.png" alt="" width="28" height="28">Poder Marítimo Brasileiro</a>
     <nav class="principal" aria-label="Navegação principal">
       <ul>
         <li><a href="./">Painéis</a></li>
@@ -113,7 +114,7 @@
       </tbody>
     </table>
     <h3>Indicadores (indicadores e dependencia_fretes)</h3>
-    <p>Um indicador do WDI por coluna, em formato país-ano. Os valores monetários estão em dólares correntes e não são comparáveis entre décadas sem correção. A coluna indice_dependencia é a diferença, em pontos percentuais, entre o peso do transporte nas importações e nas exportações de serviços.</p>
+    <p>Um indicador do WDI por coluna, em formato país-ano. Os valores monetários estão em dólares correntes e não são comparáveis entre décadas sem correção. A coluna indice_dependencia (nome interno mantido por compatibilidade) é a diferença, em pontos percentuais, entre as participações dos serviços de transporte nas importações e nas exportações de serviços. Ela inclui todos os modais e não identifica bandeira nem propriedade dos navios; não é, portanto, medida de dependência do transporte marítimo estrangeiro.</p>
 
     <h2 id="cobertura">Cobertura</h2>
     <p>A tabela abaixo é gerada a partir dos arquivos publicados e mostra, para cada conjunto e país, o primeiro e o último ano com dado.</p>
@@ -125,7 +126,7 @@
       <li>As tabelas do BigQuery só são substituídas se a nova carga mantiver a cobertura, as chaves analíticas e a ausência de duplicatas. Caso contrário, a versão anterior é preservada.</li>
       <li>Views analíticas fazem a normalização: códigos de país, conversão de tipos, separação entre total e tipos de navio e preservação das ausências.</li>
       <li>Controles automáticos verificam unicidade e consistência a cada execução.</li>
-      <li>O site recebe só agregados exportados dessas views. A exportação tem teto de bytes por consulta, valida colunas e chaves e grava hashes. Se a validação falhar, a última publicação válida permanece.</li>
+      <li>O site recebe só agregados exportados dessas views. A exportação tem teto de bytes por consulta, valida todos os conjuntos antes de gravá-los e registra hashes. Se a validação falhar, nada é gravado nem publicado, e a versão anterior continua no ar. A cópia dos arquivos para a pasta do site é sequencial, não atômica; a publicação só acontece depois, por commit na branch principal e implantação no GitHub Pages, e ambos dependem do sucesso de todas as etapas anteriores.</li>
     </ul>
 
     <h2 id="limitacoes">Limitações, lacunas e quebras de série</h2>
@@ -171,6 +172,16 @@
 
 <footer class="rodape">
   <div class="envoltorio">
+    <div class="marcas">
+      <span class="marca-hubstry">
+        <picture>
+          <source srcset="assets/marca/hubstry-logo-branco.png" media="(prefers-color-scheme: dark)">
+          <img src="assets/marca/hubstry-logo.png" alt="Hubstry" width="240" height="30">
+        </picture>
+      </span>
+      <span class="selo"><img src="assets/marca/nvidia-inception-program-badge.png" alt="NVIDIA Inception Program" width="150" height="65"></span>
+    </div>
+    <p class="nota-selo">A Hubstry Deep Tech, responsável pela infraestrutura, participa do programa NVIDIA Inception.</p>
     <p>Poder Marítimo Brasileiro: análise comparada de dados públicos. <a href="./">Voltar aos painéis</a>.</p>
   </div>
 </footer>

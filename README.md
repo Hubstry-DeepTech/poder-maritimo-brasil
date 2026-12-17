@@ -55,7 +55,7 @@ fontes públicas ──► GitHub Actions ──► Google Cloud Storage (bruto,
 |---|---|
 | `v_painel_paises` | Um indicador por coluna, por país e ano |
 | `v_elementos_mahan` | Indicadores associados a condições do poder marítimo de Mahan e a categorias analíticas complementares, com justificativa |
-| `v_dependencia_fretes` | Indicador indireto de dependência externa de serviços de transporte, com limitações documentadas |
+| `v_dependencia_fretes` | Diferença entre as participações dos serviços de transporte (todos os modais) nas importações e nas exportações de serviços; não é medida direta de dependência marítima |
 | `v_brasil_navegacao` | Carga brasileira por tipo de navegação aquaviária e participação da cabotagem |
 
 O mapeamento conceitual inicial operacionaliza parte das condições do poder marítimo identificadas por Mahan. A incorporação sistemática das categorias de Richmond é uma etapa posterior.

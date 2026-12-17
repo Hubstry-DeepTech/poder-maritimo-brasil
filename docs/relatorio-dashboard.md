@@ -65,7 +65,7 @@ A página `metodologia.html` traz objetivos, fundamentação preliminar em Mahan
 4. compara o hash do conteúdo com o da publicação anterior e só substitui `site/dados/` se houver mudança;
 5. grava `metadados.json` com data, execução, commit, hashes SHA-256, fontes e licenças.
 
-Se a validação falhar, o script sai com erro e `site/dados/` permanece na última publicação válida.
+Se a validação falhar, o script sai com erro antes de copiar qualquer arquivo, e nada é gravado nem publicado. A cópia para `site/dados/` é sequencial, não atômica (R03). A integridade da publicação vem da ordem do workflow: o commit de `site/dados/` e a implantação no Pages só rodam se todas as etapas anteriores (exportação, validação de hashes e testes) terminarem com sucesso. Uma cópia interrompida faz o job falhar sem commit.
 
 `.github/workflows/site.yml`:
 
@@ -73,12 +73,14 @@ Se a validação falhar, o script sai com erro e `site/dados/` permanece na últ
 |---|---|---|---|
 | Push na `main` (mudança no site ou no exportador) | sim | na `main` | sim |
 | Chamada pela coleta, depois de coleta bem-sucedida na `main` | sim | na `main` | sim |
-| Acionamento manual | sim | na `main`, se acionado nela | se na `main` |
-| Push em branch `site/**` | sim | na própria branch (revisão do PR) | não |
+| Acionamento manual na `main` | sim | na `main` | sim |
+| Qualquer branch | não (job ignorado, sem autenticação) | não | não |
 
 A coleta (`coleta.yml`) ganhou um job final `site` que só roda se a coleta terminar com sucesso. Não há nova coleta integral nesta tarefa.
 
-**Exceção documentada ao controle S03.** O teste S03 exigia que todo `git push` de workflow fosse restrito à `main`. A exportação em branches `site/**` grava `site/dados/` na própria branch, para que a revisão do PR veja dados reais. O teste foi ajustado para aceitar só esse caso: arquivo `site.yml`, condição `startsWith(github.ref, 'refs/heads/site/')`, um único `git add site/dados/` e destino igual à branch que disparou. Commits feitos com o token do GitHub Actions não disparam novos workflows, o que evita laços.
+**Controle S03 mantido (R01).** Nas primeiras execuções de revisão, a branch `site/pmb-dashboard-01` exportou os dados com a credencial de coleta e os gravou na própria branch. A auditoria do PR #13 apontou que essa conta tem escrita no dataset e no bucket, o que excede o necessário para um site estático. Correção: o workflow do site não dispara mais em branches, e os jobs de exportação e publicação exigem `refs/heads/main`. As branches usam os dados já versionados em `site/dados/`, validados offline pelo CI. O teste S03 voltou à forma estrita (todo `git push` de workflow só na `main`), e um teste novo garante que nenhum job do site autentica fora da `main`. Nenhuma permissão do IAM foi alterada.
+
+Observação fora do escopo do site: o job `views-sobre-dados-reais` do `ci.yml`, aprovado em auditorias anteriores, também autentica em branches com a mesma conta. A conta de CI só de leitura (R10, script `infra/menor_privilegio.sh`, pronto e não aplicado) resolveria os dois casos e depende de autorização.
 
 ### Evidência de execução real
 
@@ -104,7 +106,13 @@ As licenças foram conferidas nas próprias fontes em 17/12/2026, além dos mani
 |---|---|---|
 | UNCTADstat | CC BY 3.0 IGO | Página About do UNCTADstat (unctadstat.unctad.org/EN/About.html): todo o material do site está sob Creative Commons Attribution 3.0 IGO |
 | Banco Mundial, WDI | CC BY 4.0 | Catálogo de dados do WDI (datacatalog.worldbank.org, dataset 0037712) indica CC BY 4.0; os termos de uso de datasets aplicam CC BY 4.0 salvo indicação em contrário e avisam que indicadores de terceiros podem ter termos adicionais |
-| Power at Sea 2.0 (Harvard Dataverse) | CC0 1.0 | A página web do Dataverse não pôde ser lida pela ferramenta de verificação (robots.txt inacessível). A licença CC0 1.0 vem dos metadados da API do Dataverse, gravados no manifesto da coleta. **Pendência:** confirmação visual na página do dataset |
+| Power at Sea 2.0 (Harvard Dataverse) | CC0 1.0 | Campo `license` do registro da versão específica do DOI (`latestVersion` de doi:10.7910/DVN/CW50N0), lido pela API pública pelo workflow `licencas.yml`, com termos de uso, termos de acesso e arquivos restritos (seção 5.1). O mesmo campo é gravado no manifesto de cada coleta |
+
+### 5.1 Licença específica do Power at Sea 2.0 (R04)
+
+A licença-padrão de uma instalação do Dataverse não prova, sozinha, a licença de um dataset. Por isso o workflow `licencas.yml` lê o registro público da versão específica do dataset e publica, como anotações da execução, a versão, a data de publicação, a licença com URI, os termos de uso e de acesso e o número de arquivos restritos. O workflow falha se a licença não for CC0 1.0. Resultado: ver seção 10.
+
+Limite: o campo `license` é a licença formalmente atribuída à versão do dataset. Se o depositante não escolheu outra, o Dataverse atribui CC0 1.0 por padrão. Juridicamente, é a licença que vale para a versão publicada; a confirmação visual na página do dataset continua recomendada e fica registrada como pendência menor.
 
 - A titularidade foi preservada: autor responsável Guilherme Gonçalves Machado; infraestrutura Hubstry Deep Tech; assistência computacional de inteligência artificial (IA).
 - O site e o README não mencionam nenhuma instituição parceira, patrocinadora ou responsável. Um teste automático impede essa menção sem autorização.
@@ -123,7 +131,7 @@ As licenças foram conferidas nas próprias fontes em 17/12/2026, além dos mani
 | Links | Teste confere que todo link local aponta para arquivo existente |
 | Valores ausentes | Teste confere nulo no JSON e vazio no CSV; lacunas visíveis nos gráficos |
 | Console do navegador | Sem erros nas capturas (Chrome sem interface) |
-| Controles anteriores | Os 94 testes anteriores seguem aprovados; total atual: 109 |
+| Controles anteriores | Os 94 testes anteriores seguem aprovados; total atual: 111 |
 
 Capturas (geradas por `docs/evidencias/site/capturar.py` com os dados reais exportados):
 
@@ -156,9 +164,21 @@ Custo incremental estimado: zero.
 
 ## 9. Pendências
 
-- Confirmar visualmente a licença CC0 1.0 na página do Harvard Dataverse.
+- Confirmação visual da licença na página do dataset no Harvard Dataverse (recomendada; a licença da versão já está verificada pela API).
+- Conta de CI só de leitura (R10), depende de autorização.
 - Ativar o Pages, configurar o DNS e o domínio (seção 7), com autorização.
 - ANTAQ segue bloqueada; o painel de cabotagem depende dela.
 - Categorias de Richmond: etapa posterior, fora desta tarefa.
 - Hash dos arquivos tratados no bucket continua sem registro (pendência anterior).
 - Exercícios científicos: fora desta tarefa, por decisão da deliberação.
+
+## 10. Correções da auditoria do PR #13
+
+| Achado | Correção |
+|---|---|
+| R01: exportação autenticada em branches com conta de escrita | `site.yml` só dispara na `main`; jobs `exportar` e `publicar` exigem `refs/heads/main`; teste S03 estrito restaurado; teste novo `test_r01_exportacao_autenticada_so_na_main`. IAM inalterado |
+| R02: `indice_dependencia` apresentado como dependência | Rótulo, nota, metodologia e README descrevem a medida como diferença entre participações dos serviços de transporte, de todos os modais; nome interno mantido por compatibilidade; teste novo impede o termo "dependência marítima" |
+| R03: atomicidade não demonstrada | Documentação corrigida: validação prévia, cópia local sequencial e publicação por commit e Pages condicionada ao sucesso das etapas anteriores |
+| R04: licença específica do dataset | Workflow `licencas.yml` com leitura do registro da versão do DOI (seção 5.1) |
+
+Identidade visual: logotipo da Hubstry no rodapé (versão clara e escura), ícone como favicon e no cabeçalho, e selo do NVIDIA Inception Program no rodapé, com a frase "A Hubstry Deep Tech, responsável pela infraestrutura, participa do programa NVIDIA Inception". O selo é o arquivo oficial para tela, sem alteração, sobre fundo branco também no modo escuro.
