@@ -259,16 +259,29 @@ def test_p02_linhagem_reduzida_sem_caminhos_do_bucket_nem_texto_livre():
     saida = sql[sql.rindex("SELECT"):]
     assert "uri_bruto" not in saida and "obs" not in re.findall(r"\bm\.(\w+)", saida)
     assert "estado = 'PROMOVIDA'" in sql and "LIMIT 1" in sql
+    # Linhagem por tabela aprovada: a auxiliar naval nunca entra, e a tabela sai na linha.
+    assert "GROUP BY tabela" in sql and "USING (tabela, run_id)" in sql
+    assert "naval_poweratsea_surmodel_data" not in sql.split("--")[-1] and "surmodel" not in saida
+    assert saida.startswith("SELECT m.tabela,")
+    aprovadas = set(re.findall(r"'([a-z0-9_]+)'", sql[sql.index("tabela IN"):sql.index("GROUP BY")]))
+    assert aprovadas == {"wdi", "unctad_merchantfleet", "unctad_fleetbeneficialowners",
+                         "naval_poweratsea_v2_data_1865_2025"}
 
 
 def test_p03_iam_autoriza_views_individualmente_e_so_verifica_por_padrao():
     sh = (RAIZ / "infra" / "auditoria_iam.sh").read_text(encoding="utf-8")
     assert 'if [[ "${APLICAR:-0}" != "1" ]]' in sh
-    assert '{"view": {"projectId"' in sh and '"dataset": {' not in sh
+    ajudante = (RAIZ / "infra" / "acessos_views.py").read_text(encoding="utf-8")
+    assert '{"view": {"projectId"' in ajudante and '"dataset": {' not in ajudante + sh
+    assert "acessos_views.py" in sh
     assert "roles/bigquery.metadataViewer" in sh and '"${PROJETO}:${ORIGEM}.${o}"' in sh
     assert "roles/bigquery.dataViewer" in sh and '"${PROJETO}:${AUDITORIA}.${v}"' in sh
     assert "keys create" not in sh and "remove-iam-policy-binding" not in sh
     assert "workload-identity" not in sh  # federação fora desta rodada
+    # Preflight (dry run) antes da primeira escrita; ACL por PATCH condicionado ao ETag.
+    assert sh.index("preflight || {") < sh.index("services enable")
+    assert "--dry_run" in sh and '--project_id="$PROJETO"' in sh and '--location="$REGIAO"' in sh
+    assert 'If-Match: ${ETAG}' in sh and "412)" in sh and "bq update --source" not in sh
 
 
 def test_p04_roteiro_privado_le_so_e_guarda_hash_do_zip_fora_dele():
@@ -281,4 +294,33 @@ def test_p04_roteiro_privado_le_so_e_guarda_hash_do_zip_fora_dele():
     assert "GITHUB_ACTIONS" in src and 'f"{nome}.zip.sha256"' in src
     assert pa.LIMITE_POR_CONSULTA == 5 * 1024**3 and pa.CONDICAO_INICIO_DRY_RUN == 1024**3
     assert "bytes_faturados_total" in src and "impressao_digital" in src
+    # Homologação positiva com dados reais, não com a view de constantes.
+    homolog = src[src.index("def homologar"):src.index("def _texto")]
+    assert "aud_naval_poweratsea" in homolog and "aud_wdi" in homolog and "aud_v_mahan_cobertura" not in homolog
+    assert f"{{PROJETO}}.{{ORIGEM}}" not in homolog or "Forbidden" in homolog
+    # Custo: estimativa antes de qualquer leitura e as duas leituras de linhagem no total faturado.
+    exp = src[src.index("def exportar"):]
+    assert exp.index("dry=True") < exp.index("antes = impressao_digital")
+    assert exp.count('impressao_digital(bq, faturado,') == 2
     assert not (RAIZ / ".github" / "workflows" / "auditoria.yml").exists()
+
+
+def test_p05_ajudantes_do_iam(tmp_path):
+    import subprocess
+    ds = tmp_path / "ds.json"
+    ds.write_text(json.dumps({"etag": "abc123", "access": [{"role": "OWNER", "userByEmail": "x@y"},
+        {"view": {"projectId": "p", "datasetId": "poder_maritimo_auditoria", "tableId": "aud_wdi"}}]}))
+    corpo = tmp_path / "corpo.json"
+    out = subprocess.run([sys.executable, str(RAIZ / "infra/acessos_views.py"), str(ds), str(corpo), "p",
+                          "poder_maritimo_auditoria", "aud_wdi", "aud_linhagem"], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "abc123"
+    acesso = json.loads(corpo.read_text())["access"]
+    assert len(acesso) == 3 and not any("dataset" in a for a in acesso)
+    assert {"role": "OWNER", "userByEmail": "x@y"} in acesso
+    sqlf = next((RAIZ / "sql/auditoria").glob("*aud_wdi.sql"))
+    ok = subprocess.run([sys.executable, str(RAIZ / "infra/corpo_view.py"), str(sqlf), "proj-1", "orig", "aud"],
+                        capture_output=True, text=True, check=True).stdout
+    assert ok.startswith("SELECT pais_iso3") and "`proj-1.orig.wdi`" in ok and "CREATE" not in ok
+    ruim = subprocess.run([sys.executable, str(RAIZ / "infra/corpo_view.py"), str(sqlf), "p;DROP", "orig", "aud"],
+                          capture_output=True, text=True)
+    assert ruim.returncode != 0

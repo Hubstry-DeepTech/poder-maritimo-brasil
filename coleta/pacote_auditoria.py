@@ -92,7 +92,7 @@ def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def impressao_digital(bq) -> dict:
+def impressao_digital(bq, faturado: dict, rotulo: str) -> dict:
     d = {"tabelas": {}, "views_origem": {}, "views_auditoria": {}}
     for t in TABELAS_ORIGEM:
         ref = bq.get_table(f"{PROJETO}.{ORIGEM}.{t}")
@@ -101,22 +101,40 @@ def impressao_digital(bq) -> dict:
         d["views_origem"][v] = sha(bq.get_table(f"{PROJETO}.{ORIGEM}.{v}").view_query.encode())
     for v in OBJETOS_AUD:
         d["views_auditoria"][v] = sha(bq.get_table(f"{PROJETO}.{AUDITORIA}.{v}").view_query.encode())
-    linhas = sorted(json.dumps({k: str(x) for k, x in dict(r).items()}, sort_keys=True)
-                    for r in consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.aud_linhagem`").result())  # nosec B608 (identificadores: constantes e nomes validados por regex)
+    job = consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.aud_linhagem`")  # nosec B608 (identificadores constantes ou validados por regex)
+    linhas = sorted(json.dumps({k: str(x) for k, x in dict(r).items()}, sort_keys=True) for r in job.result())
+    faturado[rotulo] = job.total_bytes_billed or 0
     d["linhagem_sha256"] = sha("\n".join(linhas).encode())
     return d
 
 
 def homologar() -> int:
-    """A conta lê uma view aprovada e é barrada na tabela e na view de origem."""
+    """A conta lê dados reais por views autorizadas e é barrada na tabela e na view de origem.
+
+    Os testes positivos usam colunas de tabelas tratadas (naval e Banco Mundial), lidas
+    através da autorização da view; uma view de constantes não provaria isso.
+    """
     from google.api_core.exceptions import Forbidden
     bq = cliente()
-    n = list(consulta(bq, f"SELECT COUNT(*) AS n FROM `{PROJETO}.{AUDITORIA}.aud_v_mahan_cobertura`").result())[0]["n"]  # nosec B608 (identificadores: constantes e nomes validados por regex)
-    print(f"OK: view aprovada aud_v_mahan_cobertura lida pela conta de auditoria ({n} linhas)")
     falhas = 0
+    positivos = {
+        "aud_naval_poweratsea": "SELECT COUNT(*) AS n, COUNTIF(bigships10k_amph IS NOT NULL) AS com_valor "
+                                f"FROM `{PROJETO}.{AUDITORIA}.aud_naval_poweratsea`",  # nosec B608 (identificadores constantes ou validados por regex)
+        "aud_wdi": "SELECT COUNT(*) AS n, COUNTIF(valor IS NOT NULL) AS com_valor "
+                   f"FROM `{PROJETO}.{AUDITORIA}.aud_wdi`",  # nosec B608 (identificadores constantes ou validados por regex)
+    }
+    for nome, sql in positivos.items():
+        job = consulta(bq, sql)
+        r = list(job.result())[0]
+        if r["n"] and r["com_valor"]:
+            print(f"OK: {nome} lida pela conta de auditoria ({r['n']} linhas, {r['com_valor']} com valor; "
+                  f"{job.total_bytes_billed or 0} bytes faturados)")
+        else:
+            print(f"FALHA: {nome} sem dados para a conta de auditoria")
+            falhas += 1
     for alvo in (f"{ORIGEM}.wdi", f"{ORIGEM}.v_poder_naval"):
         try:
-            list(consulta(bq, f"SELECT 1 FROM `{PROJETO}.{alvo}` LIMIT 1").result())  # nosec B608 (identificadores: constantes e nomes validados por regex)
+            list(consulta(bq, f"SELECT 1 FROM `{PROJETO}.{alvo}` LIMIT 1").result())  # nosec B608 (identificadores constantes ou validados por regex)
             print(f"FALHA: a conta conseguiu ler {alvo}")
             falhas += 1
         except Forbidden as e:
@@ -135,21 +153,25 @@ def _texto(v) -> str:
 def exportar() -> int:
     bq = cliente()
     inicio = dt.datetime.now(dt.timezone.utc)
-    antes = impressao_digital(bq)
 
-    estimado = {v: consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.{v}`", dry=True).total_bytes_processed  # nosec B608 (identificadores: constantes e nomes validados por regex)
+    # Condição de início (não é teto de faturamento): estimativa de TODAS as consultas do
+    # pacote, inclusive as duas leituras de linhagem da impressão digital, antes de qualquer leitura.
+    estimado = {v: consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.{v}`", dry=True).total_bytes_processed  # nosec B608 (identificadores constantes ou validados por regex)
                 for v in OBJETOS_AUD}
+    estimado["impressao_digital_antes:aud_linhagem"] = estimado["aud_linhagem"]
+    estimado["impressao_digital_depois:aud_linhagem"] = estimado["aud_linhagem"]
     total_estimado = sum(estimado.values())
     print(f"estimativa (dry run) somada: {total_estimado / 1e6:.2f} MB")
     if total_estimado > CONDICAO_INICIO_DRY_RUN:
         print("ABORTADO: estimativa acima da condição de início (1 GiB)")
         return 1
 
-    tmp = Path(tempfile.mkdtemp(prefix="pmb-auditoria-"))
     objetos, faturado = {}, {}
+    antes = impressao_digital(bq, faturado, "impressao_digital_antes:aud_linhagem")
+    tmp = Path(tempfile.mkdtemp(prefix="pmb-auditoria-"))
     try:
         for v, cols_esperadas in OBJETOS_AUD.items():
-            job = consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.{v}`")  # nosec B608 (identificadores: constantes e nomes validados por regex)
+            job = consulta(bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.{v}`")  # nosec B608 (identificadores constantes ou validados por regex)
             res = job.result()
             cols = [f.name for f in res.schema]
             if cols != cols_esperadas:
@@ -172,7 +194,7 @@ def exportar() -> int:
         for v in OBJETOS_AUD:
             (tmp / f"sql_auditoria__{v}.sql").write_text(bq.get_table(f"{PROJETO}.{AUDITORIA}.{v}").view_query, encoding="utf-8")
 
-        depois = impressao_digital(bq)
+        depois = impressao_digital(bq, faturado, "impressao_digital_depois:aud_linhagem")
         if depois != antes:
             print("ABORTADO: a origem mudou durante a exportação; pacote descartado")
             return 1
@@ -192,8 +214,8 @@ def exportar() -> int:
                       "limite_por_consulta_bytes": LIMITE_POR_CONSULTA,
                       "bytes_faturados_por_consulta": faturado,
                       "bytes_faturados_total": sum(faturado.values()),
-                      "observacao": "Bytes das consultas de impressão digital (aud_linhagem, 2 vezes) "
-                                    "não estão somados acima; ver o histórico de jobs da conta."},
+                      "observacao": "O total inclui as consultas de dados e as duas leituras de linhagem "
+                                    "da impressão digital. Leituras de metadados não são faturadas."},
             "objetos": objetos,
         }
         (tmp / "MANIFESTO-AUDITORIA.json").write_text(json.dumps(manifesto, ensure_ascii=False, indent=1),
@@ -210,7 +232,7 @@ def exportar() -> int:
                 z.write(f, f.name)
         (Path.cwd() / f"{nome}.zip.sha256").write_text(f"{sha(zip_path.read_bytes())}  {zip_path.name}\n")
         print(f"OK: {zip_path.name} e {zip_path.name}.sha256 gerados; "
-              f"{sum(faturado.values())} bytes faturados nas consultas de dados")
+              f"{sum(faturado.values())} bytes faturados no total do pacote")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -2,11 +2,15 @@
 # Acesso de leitura para o pacote privado de auditoria (PMB-PACOTE-AUDITORIA-01).
 # Rodar no Cloud Shell, com a sessão do administrador.
 #
-# Sem variáveis: só VERIFICA (somente leitura) e mostra o que existe e o que falta.
+# Sem variáveis: só VERIFICA (somente leitura): estado do ambiente e PREFLIGHT, um dry run
+# (simulação sem custo e sem escrita) do SELECT de cada view aud_*, que confirma no BigQuery
+# que todas as tabelas e colunas enumeradas existem.
 # Com APLICAR=1: aplica, uma vez, o desenho aprovado:
 #   1. dataset poder_maritimo_auditoria (mesma região da origem);
 #   2. views aud_* criadas a partir de sql/auditoria/ (colunas de saída enumeradas);
-#   3. cada view aud_* autorizada INDIVIDUALMENTE no dataset de origem (nada de dataset inteiro);
+#   0. preflight; qualquer falha aborta antes da primeira escrita;
+#   3. cada view aud_* autorizada INDIVIDUALMENTE no dataset de origem (nada de dataset inteiro),
+#      por PATCH condicionado ao ETag da lista de acessos (alteração paralela aborta);
 #   4. conta pmb-auditoria-leitura, sem chave JSON;
 #   5. bigquery.dataViewer na conta, por view aud_* (nível de tabela);
 #   6. bigquery.jobUser no projeto (o BigQuery não oferece esse papel por dataset);
@@ -31,6 +35,21 @@ TABELAS_ORIGEM=(wdi unctad_merchantfleet unctad_fleetbeneficialowners naval_powe
 VIEWS_ORIGEM=(dim_paises v_painel_paises v_elementos_mahan v_mahan_cobertura v_dependencia_fretes v_frota_bandeira v_bandeira_vs_propriedade v_poder_naval)
 mapfile -t VIEWS_AUD < <(grep -ho '\.aud_[a-z0-9_]*`' "$RAIZ"/sql/auditoria/*.sql | tr -d '.`')
 
+preflight() {
+  echo "== Preflight: dry run do SELECT de cada view aud_* (projeto ${PROJETO}, região ${REGIAO})"
+  local falhas=0 f corpo saida
+  for f in "$RAIZ"/sql/auditoria/*.sql; do
+    corpo="$(python3 "$RAIZ/infra/corpo_view.py" "$f" "$PROJETO" "$ORIGEM" "$AUDITORIA")"
+    if saida="$(bq query --dry_run --use_legacy_sql=false --location="$REGIAO" --project_id="$PROJETO" "$corpo" 2>&1)"; then
+      echo "   OK    $(basename "$f"): ${saida##*running this query will process }"
+    else
+      echo "   FALHA $(basename "$f"): $saida"
+      falhas=$((falhas + 1))
+    fi
+  done
+  return "$falhas"
+}
+
 echo "== Views aud_* no repositório (${#VIEWS_AUD[@]}): ${VIEWS_AUD[*]}"
 echo "== Administrador: ${ADMIN}"
 
@@ -45,9 +64,12 @@ import json, sys
 for a in json.load(sys.stdin).get("access", []):
     if "view" in a: print("   ", a["view"]["datasetId"] + "." + a["view"]["tableId"])
     if "dataset" in a: print("    DATASET INTEIRO AUTORIZADO:", a["dataset"])'
+  if preflight; then echo "Preflight sem falhas."; else echo "Preflight com falhas: corrigir antes de aplicar."; exit 1; fi
   echo "Para aplicar: APLICAR=1 bash infra/auditoria_iam.sh"
   exit 0
 fi
+
+preflight || { echo "ABORTADO: preflight com falhas; nada foi escrito."; exit 1; }
 
 echo "== 0. API de credenciais (personificação)"
 gcloud services enable iamcredentials.googleapis.com --project "$PROJETO"
@@ -63,22 +85,21 @@ for f in "$RAIZ"/sql/auditoria/*.sql; do
   echo "   $(basename "$f")"
 done
 
-echo "== 3. Autorizar cada view aud_* individualmente no dataset ${ORIGEM}"
-TMP="$(mktemp)"
-bq show --format=prettyjson "${PROJETO}:${ORIGEM}" > "$TMP"
-python3 - "$TMP" "$PROJETO" "$AUDITORIA" "${VIEWS_AUD[@]}" <<'EOF'
-import json, sys
-caminho, projeto, ds, *views = sys.argv[1:]
-d = json.load(open(caminho))
-acesso = d.setdefault("access", [])
-existentes = {(a["view"]["datasetId"], a["view"]["tableId"]) for a in acesso if "view" in a}
-for v in views:
-    if (ds, v) not in existentes:
-        acesso.append({"view": {"projectId": projeto, "datasetId": ds, "tableId": v}})
-json.dump(d, open(caminho, "w"))
-EOF
-bq update --source "$TMP" "${PROJETO}:${ORIGEM}" >/dev/null
-rm -f "$TMP"
+echo "== 3. Autorizar cada view aud_* individualmente no dataset ${ORIGEM} (PATCH com If-Match/ETag)"
+TMP="$(mktemp -d)"
+bq show --format=prettyjson "${PROJETO}:${ORIGEM}" > "$TMP/dataset.json"
+ETAG="$(python3 "$RAIZ/infra/acessos_views.py" "$TMP/dataset.json" "$TMP/corpo.json" "$PROJETO" "$AUDITORIA" "${VIEWS_AUD[@]}")"
+CODIGO="$(curl -sS -o "$TMP/resposta.json" -w '%{http_code}' -X PATCH \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "If-Match: ${ETAG}" -H "Content-Type: application/json" \
+  --data @"$TMP/corpo.json" \
+  "https://bigquery.googleapis.com/bigquery/v2/projects/${PROJETO}/datasets/${ORIGEM}")"
+rm -rf "$TMP"
+case "$CODIGO" in
+  200) echo "   lista de acessos atualizada (ETag ${ETAG})" ;;
+  412) echo "ABORTADO: a lista de acessos de ${ORIGEM} mudou em paralelo; nada foi sobrescrito. Rode de novo."; exit 1 ;;
+  *)   echo "ABORTADO: PATCH devolveu HTTP ${CODIGO}"; exit 1 ;;
+esac
 
 echo "== 4. Conta ${SA} (sem chave)"
 gcloud iam service-accounts describe "$SA" --project "$PROJETO" >/dev/null 2>&1 || \
