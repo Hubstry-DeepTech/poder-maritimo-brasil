@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metodologia: Poder Marítimo Brasileiro</title>
+<meta name="description" content="Objetivos, fundamentação preliminar, fontes, dicionário de dados, cobertura, tratamento, limitações, proveniência e licenças dos painéis Poder Marítimo Brasileiro.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+  <div class="envoltorio">
+    <a class="marca" href="./">Poder Marítimo Brasileiro</a>
+    <nav class="principal" aria-label="Navegação principal">
+      <ul>
+        <li><a href="./">Painéis</a></li>
+        <li><a href="./#downloads">Dados</a></li>
+        <li><a href="metodologia.html" aria-current="page">Metodologia</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" class="envoltorio">
+  <article class="metodo">
+    <section class="abertura">
+      <h1>Metodologia</h1>
+      <p>Esta página descreve o que os painéis mostram, de onde vêm os dados, como foram tratados e quais são os limites de cada série.</p>
+      <div class="aviso" role="note"><strong>Resultados em investigação.</strong> A fundamentação teórica abaixo é preliminar. As hipóteses causais ainda estão em teste, e nenhum painel apresenta conclusão científica definitiva.</div>
+      <p class="meta-atualizacao" id="meta-atualizacao">Carregando a data da última atualização…</p>
+    </section>
+
+    <nav aria-label="Seções desta página">
+      <ul>
+        <li><a href="#objetivos">Objetivos</a></li>
+        <li><a href="#fundamentacao">Fundamentação preliminar</a></li>
+        <li><a href="#fontes">Fontes</a></li>
+        <li><a href="#dicionario">Dicionário de dados e unidades</a></li>
+        <li><a href="#cobertura">Cobertura</a></li>
+        <li><a href="#tratamento">Tratamento</a></li>
+        <li><a href="#limitacoes">Limitações, lacunas e quebras de série</a></li>
+        <li><a href="#antaq">Situação da ANTAQ</a></li>
+        <li><a href="#proveniencia">Proveniência e atualização</a></li>
+        <li><a href="#licencas">Licenças</a></li>
+      </ul>
+    </nav>
+
+    <h2 id="objetivos">Objetivos</h2>
+    <p>O projeto organiza dados públicos para estudar o Poder Marítimo brasileiro em perspectiva comparada. O Brasil é comparado a Reino Unido, Estados Unidos, Japão e China. Os painéis servem à pesquisa: permitem explorar as séries, baixar os dados e conferir a proveniência de cada número.</p>
+    <p>A hipótese de trabalho é que o Brasil apresenta fragilidades relativas em algumas dimensões do Poder Marítimo. Ela é tratada como proposição a testar, não como premissa. O texto completo está em <a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil/blob/main/docs/hipotese.md">docs/hipotese.md</a>.</p>
+
+    <h2 id="fundamentacao">Fundamentação preliminar</h2>
+    <p>Alfred Thayer Mahan (1840-1914) enumerou seis condições gerais do poder marítimo. São elas a posição geográfica, a conformação física, a extensão do território, o número da população, o caráter do povo e o caráter do governo. Algumas admitem aproximações quantitativas; outras são qualitativas. O painel 5 mostra essa cobertura condição por condição.</p>
+    <p>Herbert Richmond (1871-1946) entra numa etapa posterior. Suas categorias só serão incorporadas depois de fundamentadas na leitura das obras, sem indicadores improvisados.</p>
+    <p>O site não calcula um índice sintético de Poder Marítimo. Somar ou ponderar indicadores de natureza diferente produziria um número sem fundamento teórico verificável.</p>
+    <h3>Referências</h3>
+    <ul>
+      <li>MAHAN, Alfred Thayer. <cite>The Influence of Sea Power upon History, 1660-1783</cite>. Boston: Little, Brown and Company, 1890.</li>
+      <li>RICHMOND, Herbert. <cite>Statesmen and Sea Power</cite>. Oxford: Clarendon Press, 1946. Reimpressão com correções, 1947.</li>
+      <li>CRISHER, Brian Benjamin; SOUVA, Mark. Power at Sea 2.0: Naval Power Data 1865-2025. <cite>International Interactions</cite>, 2026. Dados: <a href="https://doi.org/10.7910/DVN/CW50N0">doi:10.7910/DVN/CW50N0</a>.</li>
+    </ul>
+
+    <h2 id="fontes">Fontes</h2>
+    <table>
+      <thead><tr><th scope="col">Fonte</th><th scope="col">Conteúdo usado</th><th scope="col">Acesso</th></tr></thead>
+      <tbody>
+        <tr><td>Banco Mundial, World Development Indicators (WDI)</td><td>11 indicadores: conectividade às linhas regulares, contêineres, comércio, exportações, PIB, transporte nos serviços, gasto militar, população e área</td><td>API pública v2</td></tr>
+        <tr><td>UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)</td><td>Frota por bandeira de registro e por tipo de navio; frota por país de propriedade efetiva</td><td>Download em lote (bulk)</td></tr>
+        <tr><td>Crisher &amp; Souva, Power at Sea 2.0</td><td>Tonelagem e composição das marinhas de guerra, 1865 a 2025</td><td>Harvard Dataverse, versão 2.0</td></tr>
+        <tr><td>Agência Nacional de Transportes Aquaviários (ANTAQ)</td><td>Movimentação por tipo de navegação (cabotagem, longo curso)</td><td>Bloqueada; ver <a href="#antaq">situação</a></td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="dicionario">Dicionário de dados e unidades</h2>
+    <p>Os nomes de coluna abaixo são os dos arquivos para download. Valores ausentes ficam vazios no CSV e nulos no JSON; nunca são convertidos em zero.</p>
+    <h3>Frota sob bandeira (frota_bandeira)</h3>
+    <table>
+      <thead><tr><th scope="col">Coluna</th><th scope="col">Significado</th><th scope="col">Unidade</th></tr></thead>
+      <tbody>
+        <tr><td>pais_iso3, pais, ano</td><td>País (código ISO de três letras; WLD = mundo) e ano</td><td>—</td></tr>
+        <tr><td>tipo_navio_cod, tipo_navio</td><td>Tipo de navio da UNCTAD; código 0 é o total da frota e não se soma aos tipos 1 a 5</td><td>—</td></tr>
+        <tr><td>total_frota</td><td>Verdadeiro quando a linha é o total</td><td>—</td></tr>
+        <tr><td>mil_tpb</td><td>Porte bruto (capacidade de carga)</td><td>mil toneladas (TPB, deadweight)</td></tr>
+        <tr><td>mil_gt</td><td>Arqueação bruta (volume interno)</td><td>mil GT (gross tonnage)</td></tr>
+        <tr><td>navios</td><td>Número de navios</td><td>unidades</td></tr>
+        <tr><td>pct_mundo</td><td>Participação no total mundial do porte bruto</td><td>%</td></tr>
+        <tr><td>nota, ausencia</td><td>Nota da UNCTAD (por exemplo, quebra de série) e motivo de ausência</td><td>texto</td></tr>
+      </tbody>
+    </table>
+    <h3>Bandeira × propriedade (bandeira_propriedade)</h3>
+    <table>
+      <thead><tr><th scope="col">Coluna</th><th scope="col">Significado</th><th scope="col">Unidade</th></tr></thead>
+      <tbody>
+        <tr><td>bandeira_mil_tpb</td><td>Frota registrada sob a bandeira do país, de qualquer dono</td><td>mil TPB</td></tr>
+        <tr><td>propria_mil_tpb</td><td>Frota de propriedade efetiva de empresas do país, sob qualquer bandeira</td><td>mil TPB</td></tr>
+        <tr><td>propria_bandeira_nacional_mil_tpb</td><td>Parte da frota própria registrada sob a bandeira nacional; ausente quando a UNCTAD não detalha essa bandeira</td><td>mil TPB</td></tr>
+        <tr><td>razao_bandeira_propriedade</td><td>Frota sob bandeira dividida pela frota própria; indicador indireto, não participação</td><td>razão</td></tr>
+        <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Fração da frota própria registrada sob outras bandeiras</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
+      </tbody>
+    </table>
+    <h3>Poder naval (poder_naval)</h3>
+    <table>
+      <thead><tr><th scope="col">Coluna</th><th scope="col">Significado</th><th scope="col">Unidade</th></tr></thead>
+      <tbody>
+        <tr><td>tonelagem_total</td><td>Tonelagem da marinha de guerra</td><td>toneladas</td></tr>
+        <tr><td>participacao_tonelagem_mundial</td><td>Fração da tonelagem naval mundial segundo os autores</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
+        <tr><td>navy_strength</td><td>Medida de força naval definida pelos autores</td><td>adimensional</td></tr>
+        <tr><td>navios_total, porta_avioes, encouracados, submarinos_nucleares_ataque, submarinos_diesel, navios_acima_10mil_t</td><td>Contagens por categoria</td><td>unidades</td></tr>
+      </tbody>
+    </table>
+    <h3>Indicadores (indicadores e dependencia_fretes)</h3>
+    <p>Um indicador do WDI por coluna, em formato país-ano. Os valores monetários estão em dólares correntes e não são comparáveis entre décadas sem correção. A coluna indice_dependencia é a diferença, em pontos percentuais, entre o peso do transporte nas importações e nas exportações de serviços.</p>
+
+    <h2 id="cobertura">Cobertura</h2>
+    <p>A tabela abaixo é gerada a partir dos arquivos publicados e mostra, para cada conjunto e país, o primeiro e o último ano com dado.</p>
+    <div class="rolagem livre" id="t-cobertura"></div>
+
+    <h2 id="tratamento">Tratamento</h2>
+    <ul>
+      <li>Cada arquivo bruto é baixado da fonte, recebe um hash SHA-256 e é guardado num bucket que não aceita sobrescrita.</li>
+      <li>As tabelas do BigQuery só são substituídas se a nova carga mantiver a cobertura, as chaves analíticas e a ausência de duplicatas. Caso contrário, a versão anterior é preservada.</li>
+      <li>Views analíticas fazem a normalização: códigos de país, conversão de tipos, separação entre total e tipos de navio e preservação das ausências.</li>
+      <li>Controles automáticos verificam unicidade e consistência a cada execução.</li>
+      <li>O site recebe só agregados exportados dessas views. A exportação tem teto de bytes por consulta, valida colunas e chaves e grava hashes. Se a validação falhar, a última publicação válida permanece.</li>
+    </ul>
+
+    <h2 id="limitacoes">Limitações, lacunas e quebras de série</h2>
+    <ul>
+      <li><strong>Bandeira não é propriedade.</strong> Bandeiras de conveniência separam o registro do controle econômico. Por isso os painéis 1 e 2 tratam as duas frotas separadamente.</li>
+      <li><strong>Embarcações, tonelagem e movimentação são medidas diferentes.</strong> Número de navios, porte bruto, arqueação e carga movimentada não são intercambiáveis.</li>
+      <li><strong>Capacidade naval não é Poder Marítimo integral.</strong> A tonelagem não mede prontidão, tecnologia, logística, pessoal nem eficácia estratégica.</li>
+      <li><strong>Indicadores indiretos.</strong> O transporte nos serviços inclui todos os modais e não identifica bandeira nem propriedade dos navios. Área e população totais são aproximações grosseiras das condições de Mahan.</li>
+      <li><strong>Quebras de série.</strong> A UNCTAD sinaliza quebras ("Break") em algumas séries de frota. O painel 1 lista as quebras dos totais exibidos; antes e depois delas, a comparação exige cautela.</li>
+      <li><strong>Ausências.</strong> Anos sem dado aparecem como lacuna nos gráficos e como "sem dado" nas tabelas. Na base naval, a China tem série a partir de 1869 e o Japão tem anos ausentes.</li>
+      <li><strong>Série Mundo.</strong> Existe nos dados da UNCTAD e do Banco Mundial, mas não na base naval.</li>
+    </ul>
+
+    <h2 id="antaq">Situação da ANTAQ</h2>
+    <p>Os dados do Estatístico Aquaviário da ANTAQ permitiriam medir a participação da cabotagem e do longo curso na movimentação brasileira. Desde 16/12/2026, o servidor de download (web3.antaq.gov.br) não tem resolução de DNS a partir do ambiente de coleta. A fonte está desativada até que haja um endereço oficial de download. Nenhum painel usa dados da ANTAQ.</p>
+
+    <h2 id="proveniencia">Proveniência e atualização</h2>
+    <p>A coleta roda no GitHub Actions no dia 3 de cada mês e pode ser acionada manualmente. Depois de uma coleta bem-sucedida, os agregados do site são exportados de novo; se nada mudou, nada é republicado.</p>
+    <p>Cada coleta gera um manifesto com endereço, data, hash SHA-256, licença e estado de cada arquivo. Os manifestos, os relatórios técnicos e o código estão no repositório:</p>
+    <ul>
+      <li><a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil">Repositório</a></li>
+      <li><a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil/tree/main/manifestos">Manifestos das coletas</a></li>
+      <li><a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil/tree/main/diagnosticos">Diagnósticos automáticos</a></li>
+      <li><a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil/tree/main/docs">Documentação e relatórios</a></li>
+      <li><a href="dados/metadados.json">Metadados desta publicação</a> (hashes dos arquivos, execução e commit)</li>
+    </ul>
+
+    <h2 id="licencas">Licenças</h2>
+    <p>As licenças das fontes foram conferidas nas próprias fontes, além dos manifestos de coleta:</p>
+    <table>
+      <thead><tr><th scope="col">Fonte</th><th scope="col">Licença</th><th scope="col">Onde foi conferida</th></tr></thead>
+      <tbody>
+        <tr><td>Banco Mundial (WDI)</td><td>CC BY 4.0, com os termos adicionais do Banco Mundial; alguns indicadores de terceiros podem ter termos próprios</td><td><a href="https://datacatalog.worldbank.org/search/dataset/0037712">Catálogo de dados do WDI</a> e <a href="https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets">termos de uso de datasets</a></td></tr>
+        <tr><td>UNCTADstat</td><td>CC BY 3.0 IGO</td><td><a href="https://unctadstat.unctad.org/EN/About.html">Página About do UNCTADstat</a></td></tr>
+        <tr><td>Power at Sea 2.0</td><td>CC0 1.0</td><td>Metadados do Harvard Dataverse (<a href="https://doi.org/10.7910/DVN/CW50N0">doi:10.7910/DVN/CW50N0</a>), registrados no manifesto</td></tr>
+      </tbody>
+    </table>
+    <p>As licenças CC BY exigem atribuição e indicação de alterações. Os dados publicados aqui são agregados e transformados a partir das fontes; as transformações estão descritas nesta página e no código.</p>
+    <p>O código do projeto está sob PolyForm Noncommercial 1.0.0. Textos e documentação autorais estão sob CC BY-NC 4.0. Ambas vedam o uso comercial; os dados de terceiros continuam sob as licenças das fontes. A biblioteca de gráficos Chart.js está sob licença MIT.</p>
+    <p>Autor responsável: Guilherme Gonçalves Machado. Infraestrutura: Hubstry Deep Tech. A engenharia de dados contou com assistência computacional de inteligência artificial (IA).</p>
+  </article>
+</main>
+
+<footer class="rodape">
+  <div class="envoltorio">
+    <p>Poder Marítimo Brasileiro: análise comparada de dados públicos. <a href="./">Voltar aos painéis</a>.</p>
+  </div>
+</footer>
+<script src="assets/metodologia.js"></script>
+</body>
+</html>

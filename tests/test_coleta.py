@@ -617,7 +617,15 @@ def test_s03_workflows_sem_entrada_de_usuario_no_shell_e_publicacao_so_na_main()
                 run = str(passo.get("run", ""))
                 assert "github.event.inputs" not in run, f"{wf.name}: {passo.get('name')}"
                 if "git push" in run:
-                    assert "refs/heads/main" in str(passo.get("if", "")), f"{wf.name}: publicação fora da main"
+                    cond = str(passo.get("if", ""))
+                    if "refs/heads/main" in cond:
+                        continue
+                    # Única exceção (PMB-DASHBOARD-01): site.yml grava só site/dados/ na
+                    # própria branch site/** que disparou o push, para a revisão do PR.
+                    assert wf.name == "site.yml", f"{wf.name}: publicação fora da main"
+                    assert "startsWith(github.ref, 'refs/heads/site/')" in cond
+                    assert "git add site/dados/" in run and run.count("git add") == 1
+                    assert '"HEAD:refs/heads/$BRANCH"' in run and passo["env"]["BRANCH"] == "${{ github.ref_name }}"
 
 
 def test_s03_coleta_valida_fontes_por_allowlist_no_shell():
