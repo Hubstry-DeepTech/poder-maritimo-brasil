@@ -260,9 +260,9 @@ def test_p02_linhagem_reduzida_sem_caminhos_do_bucket_nem_texto_livre():
     assert "uri_bruto" not in saida and "obs" not in re.findall(r"\bm\.(\w+)", saida)
     assert "estado = 'PROMOVIDA'" in sql and "LIMIT 1" in sql
     # Linhagem por tabela aprovada: a auxiliar naval nunca entra, e a tabela sai na linha.
-    assert "GROUP BY tabela" in sql and "USING (tabela, run_id)" in sql
+    assert "GROUP BY tabela" in sql and "m.run_id = v.run_id" in sql and "m.tabela = v.tabela" in sql
     assert "naval_poweratsea_surmodel_data" not in sql.split("--")[-1] and "surmodel" not in saida
-    assert saida.startswith("SELECT m.tabela,")
+    assert saida.startswith("SELECT v.tabela, v.criterio_vinculo,")
     aprovadas = set(re.findall(r"'([a-z0-9_]+)'", sql[sql.index("tabela IN"):sql.index("GROUP BY")]))
     assert aprovadas == {"wdi", "unctad_merchantfleet", "unctad_fleetbeneficialowners",
                          "naval_poweratsea_v2_data_1865_2025"}
@@ -333,3 +333,20 @@ def test_p06_dry_run_nao_envia_limite_nulo():
     assert seca["dryRun"] is True and "maximumBytesBilled" not in seca["query"]
     real = pa.config_consulta(dry=False).to_api_repr()
     assert not real.get("dryRun") and int(real["query"]["maximumBytesBilled"]) == 5 * 1024**3
+
+
+def test_p07_linhagem_wdi_vinculada_e_coberta():
+    import yaml
+    sys.path.insert(0, str(RAIZ / "coleta"))
+    import pacote_auditoria as pa
+    sql = next(s for n, s in AUD_SQL.items() if "aud_linhagem" in n)
+    cfg = yaml.safe_load(open(RAIZ / "config.yaml", encoding="utf-8"))
+    aprovados = list(cfg["fontes"]["wdi"]["indicadores"])
+    assert pa.INDICADORES_WDI == aprovados
+    lista = sql[sql.index("m.arquivo IN ("):]
+    assert set(re.findall(r"'([A-Z0-9.]+)\.json'", lista)) == set(aprovados)
+    assert "carga_anterior_aos_eventos_de_promocao" in sql and "NOT EXISTS (SELECT 1 FROM promocao WHERE tabela = 'wdi')" in sql
+    assert "m.execucao < i.execucao" in sql  # legado só antes do primeiro evento de promoção
+    assert 'tabela="wdi"' in (RAIZ / "coleta/wdi.py").read_text(encoding="utf-8")
+    src = (RAIZ / "coleta/pacote_auditoria.py").read_text(encoding="utf-8")
+    assert "ABORTADO: linhagem incompleta" in src
