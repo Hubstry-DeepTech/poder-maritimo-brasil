@@ -324,3 +324,12 @@ def test_p05_ajudantes_do_iam(tmp_path):
     ruim = subprocess.run([sys.executable, str(RAIZ / "infra/corpo_view.py"), str(sqlf), "p;DROP", "orig", "aud"],
                           capture_output=True, text=True)
     assert ruim.returncode != 0
+
+
+def test_p06_dry_run_nao_envia_limite_nulo():
+    sys.path.insert(0, str(RAIZ / "coleta"))
+    import pacote_auditoria as pa
+    seca = pa.config_consulta(dry=True).to_api_repr()
+    assert seca["dryRun"] is True and "maximumBytesBilled" not in seca["query"]
+    real = pa.config_consulta(dry=False).to_api_repr()
+    assert not real.get("dryRun") and int(real["query"]["maximumBytesBilled"]) == 5 * 1024**3

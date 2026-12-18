@@ -81,11 +81,20 @@ def cliente():
     return bigquery.Client(project=PROJETO, credentials=credenciais(), location="southamerica-east1")
 
 
-def consulta(bq, sql: str, dry: bool = False):
+def config_consulta(dry: bool = False):
+    """Dry run: sem limite (não fatura). Consulta real: limite de 5 GiB faturáveis.
+
+    O limite só é atribuído quando existe; passar None faz a API rejeitar o job (400).
+    """
     from google.cloud import bigquery
-    cfg = bigquery.QueryJobConfig(dry_run=dry, use_query_cache=False,
-                                  maximum_bytes_billed=None if dry else LIMITE_POR_CONSULTA)
-    return bq.query(sql, job_config=cfg)
+    cfg = bigquery.QueryJobConfig(dry_run=dry, use_query_cache=False)
+    if not dry:
+        cfg.maximum_bytes_billed = LIMITE_POR_CONSULTA
+    return cfg
+
+
+def consulta(bq, sql: str, dry: bool = False):
+    return bq.query(sql, job_config=config_consulta(dry))
 
 
 def sha(b: bytes) -> str:
