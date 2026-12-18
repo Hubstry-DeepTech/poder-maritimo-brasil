@@ -58,7 +58,7 @@ def coletar(cfg: dict, manifesto) -> Resultado:
             if not novas:
                 raise ValueError("resposta sem nenhum valor")
             anos = [r["ano"] for r in novas]
-            manifesto.registrar("wdi", url, destino, LICENCA, uri_bruto=uri, linhas=len(novas),
+            manifesto.registrar("wdi", url, destino, LICENCA, uri_bruto=uri, tabela="wdi", linhas=len(novas),
                                 cobertura_ini=min(anos), cobertura_fim=max(anos), codificacao="utf-8")
             log.info("WDI %s: %d valores", ind, len(novas))
             linhas.extend(novas)
