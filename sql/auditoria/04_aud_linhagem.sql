@@ -5,12 +5,12 @@
 --
 -- Critério do vínculo (coluna criterio_vinculo):
 -- - 'promocao': última promoção aceita (evento PROMOVIDA) da tabela;
--- - 'carga_anterior_aos_eventos_de_promocao': tabela sem nenhum evento de promoção (caso
---   do WDI, carregado em 16/12/2026 antes de o registro de promoções existir). Usa a última
---   execução com SUCESSO da fonte anterior ao primeiro evento PROMOVIDA/REJEITADA do
---   manifesto; uma carga posterior sempre gera evento de promoção.
--- Downloads do WDI dessa época não têm o campo tabela: entram pelo nome do arquivo, só para
--- os 11 indicadores aprovados (lista fechada abaixo, igual a config.yaml).
+-- - 'vinculo_historico_comprovado': só o WDI, enquanto não houver promoção registrada para
+--   ele. A carga atual veio da execução 49838291190-1 (16/12/2026), anterior ao registro de
+--   promoções; o vínculo foi comprovado na auditoria PMB-AUDITORIA-PRIVADA-01 (11 SHA-256
+--   iguais ao manifesto e 3.328 registros conferidos). O ID é fixo, não deduzido por data.
+-- Downloads do WDI dessa execução não têm o campo tabela: entram pelo nome do arquivo, só
+-- para os 11 indicadores aprovados (lista fechada abaixo, igual a config.yaml).
 CREATE OR REPLACE VIEW `${projeto}.${dataset_auditoria}.aud_linhagem` AS
 WITH promocao AS (
   SELECT tabela, ARRAY_AGG(run_id ORDER BY execucao DESC LIMIT 1)[SAFE_OFFSET(0)] AS run_id
@@ -20,26 +20,11 @@ WITH promocao AS (
                    'naval_poweratsea_v2_data_1865_2025')
   GROUP BY tabela
 ),
-inicio_eventos AS (
-  SELECT MIN(execucao) AS execucao
-  FROM `${projeto}.${dataset}.manifesto`
-  WHERE estado IN ('PROMOVIDA', 'REJEITADA')
-),
-legado_wdi AS (
-  SELECT tabela, run_id FROM (
-    SELECT 'wdi' AS tabela,
-           ARRAY_AGG(m.run_id ORDER BY m.execucao DESC LIMIT 1)[SAFE_OFFSET(0)] AS run_id
-    FROM `${projeto}.${dataset}.manifesto` AS m, inicio_eventos AS i
-    WHERE m.fonte = 'wdi' AND m.estado = 'SUCESSO'
-      AND (i.execucao IS NULL OR m.execucao < i.execucao)
-  )
-  WHERE run_id IS NOT NULL
-),
 vinculo AS (
   SELECT tabela, run_id, 'promocao' AS criterio_vinculo FROM promocao
   UNION ALL
-  SELECT tabela, run_id, 'carga_anterior_aos_eventos_de_promocao'
-  FROM legado_wdi
+  SELECT 'wdi', '49838291190-1', 'vinculo_historico_comprovado'
+  FROM (SELECT 1)
   WHERE NOT EXISTS (SELECT 1 FROM promocao WHERE tabela = 'wdi')
 )
 SELECT v.tabela, v.criterio_vinculo, m.fonte, m.execucao, m.run_id, m.git_commit, m.url, m.arquivo, m.bytes, m.sha256, m.licenca

@@ -121,6 +121,19 @@ def impressao_digital(bq, faturado: dict, rotulo: str) -> dict:
     return d
 
 
+def problema_linhagem(linhagem: list[dict]) -> str:
+    """Cada tabela aprovada tem arquivos; o WDI, os 11 indicadores numa única execução."""
+    por_tabela = {}
+    for r in linhagem:
+        por_tabela.setdefault(r["tabela"], set()).add(r["arquivo"])
+    faltando = [t for t in TABELAS_ORIGEM if t != "manifesto" and not por_tabela.get(t)]
+    wdi_ok = por_tabela.get("wdi", set()) == {f"{i}.json" for i in INDICADORES_WDI}
+    execucoes_wdi = {r["run_id"] for r in linhagem if r["tabela"] == "wdi"}
+    if faltando or not wdi_ok or len(execucoes_wdi) != 1:
+        return f"sem arquivos: {faltando}; WDI completo: {wdi_ok}; execuções WDI: {sorted(execucoes_wdi)}"
+    return ""
+
+
 def homologar() -> int:
     """A conta lê dados reais por views autorizadas e é barrada na tabela e na view de origem.
 
@@ -145,6 +158,15 @@ def homologar() -> int:
         else:
             print(f"FALHA: {nome} sem dados para a conta de auditoria")
             falhas += 1
+    linhagem = [{k: _texto(v) for k, v in dict(r).items()} for r in consulta(
+        bq, f"SELECT * FROM `{PROJETO}.{AUDITORIA}.aud_linhagem`").result()]  # nosec B608 (constantes)
+    problema = problema_linhagem(linhagem)
+    if problema:
+        print(f"FALHA: aud_linhagem incompleta ({problema})")
+        falhas += 1
+    else:
+        print(f"OK: aud_linhagem cobre as 4 tabelas aprovadas ({len(linhagem)} arquivos; WDI: 11 indicadores, "
+              f"execução {next(r['run_id'] for r in linhagem if r['tabela'] == 'wdi')})")
     for alvo in (f"{ORIGEM}.wdi", f"{ORIGEM}.v_poder_naval"):
         try:
             list(consulta(bq, f"SELECT 1 FROM `{PROJETO}.{alvo}` LIMIT 1").result())  # nosec B608 (identificadores constantes ou validados por regex)
@@ -202,16 +224,10 @@ def exportar() -> int:
                           "esquema": [{"nome": f.name, "tipo": f.field_type, "modo": f.mode} for f in res.schema],
                           "job_id": job.job_id, "bytes_processados": job.total_bytes_processed,
                           "bytes_faturados": faturado[v]}
-        # Cobertura da linhagem: cada tabela aprovada tem arquivos; o WDI, um por indicador aprovado.
         with open(tmp / "aud_linhagem.csv", encoding="utf-8") as f:
-            linhagem = list(csv.DictReader(f))
-        por_tabela = {}
-        for r in linhagem:
-            por_tabela.setdefault(r["tabela"], set()).add(r["arquivo"])
-        faltando = [t for t in TABELAS_ORIGEM if t != "manifesto" and not por_tabela.get(t)]
-        wdi_ok = por_tabela.get("wdi", set()) == {f"{i}.json" for i in INDICADORES_WDI}
-        if faltando or not wdi_ok or len({r["run_id"] for r in linhagem if r["tabela"] == "wdi"}) != 1:
-            print(f"ABORTADO: linhagem incompleta (sem arquivos: {faltando}; WDI completo: {wdi_ok})")
+            problema = problema_linhagem(list(csv.DictReader(f)))
+        if problema:
+            print(f"ABORTADO: linhagem incompleta ({problema})")
             return 1
         for v in VIEWS_ORIGEM:
             (tmp / f"sql_origem__{v}.sql").write_text(bq.get_table(f"{PROJETO}.{ORIGEM}.{v}").view_query, encoding="utf-8")

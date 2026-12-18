@@ -345,8 +345,15 @@ def test_p07_linhagem_wdi_vinculada_e_coberta():
     assert pa.INDICADORES_WDI == aprovados
     lista = sql[sql.index("m.arquivo IN ("):]
     assert set(re.findall(r"'([A-Z0-9.]+)\.json'", lista)) == set(aprovados)
-    assert "carga_anterior_aos_eventos_de_promocao" in sql and "NOT EXISTS (SELECT 1 FROM promocao WHERE tabela = 'wdi')" in sql
-    assert "m.execucao < i.execucao" in sql  # legado só antes do primeiro evento de promoção
+    assert "SELECT 'wdi', '49838291190-1', 'vinculo_historico_comprovado'" in sql
+    assert "NOT EXISTS (SELECT 1 FROM promocao WHERE tabela = 'wdi')" in sql
+    assert "inicio_eventos" not in sql and "legado_wdi" not in sql  # sem dedução por data de corte
+    base = [{"tabela": t, "arquivo": "x", "run_id": "1"} for t in
+            ("unctad_merchantfleet", "unctad_fleetbeneficialowners", "naval_poweratsea_v2_data_1865_2025")]
+    wdi = [{"tabela": "wdi", "arquivo": f"{i}.json", "run_id": "49838291190-1"} for i in aprovados]
+    assert pa.problema_linhagem(base + wdi) == ""
+    assert pa.problema_linhagem(base + wdi[:-1])
+    assert pa.problema_linhagem(base + wdi + [dict(wdi[0], run_id="2")])
     assert 'tabela="wdi"' in (RAIZ / "coleta/wdi.py").read_text(encoding="utf-8")
     src = (RAIZ / "coleta/pacote_auditoria.py").read_text(encoding="utf-8")
     assert "ABORTADO: linhagem incompleta" in src
