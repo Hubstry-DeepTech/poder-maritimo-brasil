@@ -1,9 +1,9 @@
 {
- "atualizado_em": "2026-12-17T20:09:52+00:00",
+ "atualizado_em": "2026-12-18T00:11:29+00:00",
  "ultima_coleta": "2026-12-16T19:03:38.802247+00:00",
- "run_id": "50146573948-1",
- "git_commit": "be2d579ca1831a47fbe9e98d93f4ddca986df6b4",
- "hash_dados": "8a3f220c907af6d2a51fe0a549af3a559269a5730c6d5b75f075e153be401e98",
+ "run_id": "50189868453-1",
+ "git_commit": "2e35ac7c541bf56b30d3d4fb6f3cc886abf6fea5",
+ "hash_dados": "5deafdb4a3b53d7b6eed96aacd3daea66e7f8770c3498c1c53c3adb5cb079e95",
  "arquivos": {
   "frota_bandeira": {
    "linhas": 512,
@@ -17,8 +17,8 @@
   },
   "poder_naval": {
    "linhas": 788,
-   "sha256_json": "57d422d5544765393f7d116995bb574c47ff54e1be2051cc32f0dd05d16db9d3",
-   "sha256_csv": "15b8a54e23a3bedfd181bb97a158cee3c85b909a6670535cb2e40ec6fc60e958"
+   "sha256_json": "97b0ad91c907de373a4abc6a80b4409bf7da54270896f3a4b44b8a39a800ffe0",
+   "sha256_csv": "5741a6600f88f11f90ad2994ed5852132d5c31188fce6de402dbb6b1a2ebd196"
   },
   "indicadores": {
    "linhas": 396,
