@@ -100,7 +100,7 @@
         <tr><td>propria_mil_tpb</td><td>Frota de propriedade efetiva de empresas do país, sob qualquer bandeira</td><td>mil TPB</td></tr>
         <tr><td>propria_bandeira_nacional_mil_tpb</td><td>Parte da frota própria registrada sob a bandeira nacional; ausente quando a UNCTAD não detalha essa bandeira</td><td>mil TPB</td></tr>
         <tr><td>razao_bandeira_propriedade</td><td>Frota sob bandeira dividida pela frota própria; indicador indireto, não participação</td><td>razão</td></tr>
-        <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Fração da frota própria registrada sob outras bandeiras</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
+        <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Fração da frota própria registrada sob outras bandeiras; ausente quando a bandeira nacional não é detalhada, e nunca inferida como complemento da razão entre as frotas</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
       </tbody>
     </table>
     <h3>Poder naval (poder_naval)</h3>
@@ -110,7 +110,9 @@
         <tr><td>tonelagem_total</td><td>Tonelagem da marinha de guerra</td><td>toneladas</td></tr>
         <tr><td>participacao_tonelagem_mundial</td><td>Fração da tonelagem naval mundial segundo os autores</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
         <tr><td>navy_strength</td><td>Medida de força naval definida pelos autores</td><td>adimensional</td></tr>
-        <tr><td>navios_total, porta_avioes, encouracados, submarinos_nucleares_ataque, submarinos_diesel, navios_acima_10mil_t</td><td>Contagens por categoria</td><td>unidades</td></tr>
+        <tr><td>navios_total, porta_avioes, encouracados, submarinos_nucleares_ataque, submarinos_diesel</td><td>Contagens por categoria</td><td>unidades</td></tr>
+        <tr><td>navios_acima_10mil_t</td><td>Navios acima de 10 mil t, contagem-base dos autores, sem anfíbios (variável bigship10k)</td><td>unidades</td></tr>
+        <tr><td>navios_acima_10mil_t_com_anfibios</td><td>Navios acima de 10 mil t, base mais navios anfíbios (variável bigships10k_grandtotal); universo diferente do anterior, não o substitui</td><td>unidades</td></tr>
       </tbody>
     </table>
     <h3>Indicadores (indicadores e dependencia_fretes)</h3>

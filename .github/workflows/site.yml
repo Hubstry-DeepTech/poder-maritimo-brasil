@@ -60,6 +60,10 @@ jobs:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
           service_account: ${{ env.GCP_SA_EMAIL }}
 
+      - name: Aplicar as views do repositório (idempotente) antes de exportar
+        working-directory: coleta
+        run: python executar.py --so-views
+
       - name: Exportar agregados das views (somente leitura, teto de bytes)
         working-directory: coleta
         run: python exportar_site.py

@@ -43,7 +43,8 @@ CONJUNTOS = {
     "poder_naval": ("v_poder_naval",
                     ["pais_iso3", "pais", "ano", "tonelagem_total", "participacao_tonelagem_mundial",
                      "navy_strength", "navios_total", "porta_avioes", "encouracados",
-                     "submarinos_nucleares_ataque", "submarinos_diesel", "navios_acima_10mil_t"],
+                     "submarinos_nucleares_ataque", "submarinos_diesel", "navios_acima_10mil_t",
+                     "navios_acima_10mil_t_com_anfibios"],
                     "pais_iso3, ano", None, 700),
     "indicadores": ("v_painel_paises",
                     ["pais_iso3", "pais", "ano", "conectividade_linhas_regulares", "trafego_conteineres_teu",
@@ -157,13 +158,22 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
 
 def validar_publicado() -> list[str]:
     """Valida o conteúdo já publicado em site/dados (sem nuvem)."""
+    # Valida hashes, linhas mínimas e chaves. Colunas: estáveis entre linhas e contidas no
+    # conjunto esperado; uma publicação anterior a uma coluna nova continua válida até a
+    # próxima exportação (que exige todas as colunas, em validar_conjunto).
     erros = []
     meta = json.loads((DESTINO / "metadados.json").read_text(encoding="utf-8"))
     for nome, info in meta["arquivos"].items():
         j = DESTINO / f"{nome}.json"
         if hashlib.sha256(j.read_bytes()).hexdigest() != info["sha256_json"]:
             erros.append(f"{nome}.json não confere com o hash do metadados")
-        erros += validar_conjunto(nome, json.loads(j.read_text(encoding="utf-8")))
+        linhas = json.loads(j.read_text(encoding="utf-8"))
+        esperadas = CONJUNTOS[nome][1]
+        cols = list(linhas[0].keys()) if linhas else []
+        if any(list(r.keys()) != cols for r in linhas) or not set(cols) <= set(esperadas):
+            erros.append(f"{nome}: colunas inconsistentes ou inesperadas")
+        compat = [{c: r.get(c) for c in esperadas} for r in linhas]
+        erros += [e for e in validar_conjunto(nome, compat) if "colunas" not in e]
     return erros
 
 
