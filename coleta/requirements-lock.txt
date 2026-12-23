@@ -62,7 +62,7 @@ multivolumefile==0.2.3
     # via py7zr
 numpy==2.5.5
     # via pandas
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via google-api-core
 packaging==26.4
     # via
