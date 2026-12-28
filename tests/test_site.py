@@ -357,3 +357,146 @@ def test_p07_linhagem_wdi_vinculada_e_coberta():
     assert 'tabela="wdi"' in (RAIZ / "coleta/wdi.py").read_text(encoding="utf-8")
     src = (RAIZ / "coleta/pacote_auditoria.py").read_text(encoding="utf-8")
     assert "ABORTADO: linhagem incompleta" in src
+
+
+# ------------------------------------------------ PMB-REVISAO-METODOLOGICA-01
+
+def funcao_js(nome):
+    """Extrai uma função do app.js (termina na primeira chave com o recuo da declaração)."""
+    js = SCRIPTS["app.js"]
+    i = js.index(f"  function {nome}(")
+    return js[i:js.index("\n  }\n", i) + 4]
+
+
+def rodar_js(corpo):
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node indisponível")
+    return json.loads(subprocess.run([node, "-e", corpo], capture_output=True, text=True, check=True).stdout)
+
+
+def test_rm01_cobertura_da_bandeira_e_avaliada_ano_a_ano():
+    assert "some((l) => l.bandeira_detalhada)" not in SCRIPTS["app.js"]
+    casos = [[], [False, False], [False, True, False], [True, True]]
+    linhas = [[{"ano": 2016 + i, "bandeira_detalhada": b} for i, b in enumerate(c)] for c in casos]
+    saida = rodar_js(funcao_js("coberturaBandeira")
+                     + f"console.log(JSON.stringify({json.dumps(linhas)}.map(coberturaBandeira)))")
+    assert [c["estado"] for c in saida] == ["nenhuma", "nenhuma", "parcial", "completa"]
+    assert saida[2]["anos"] == [2017]
+
+
+def test_rm02_faixas_sem_registro():
+    chamada = "console.log(JSON.stringify([faixasSemRegistro([3,4,7],1,8), faixasSemRegistro([1,2],1,2)]))"
+    assert rodar_js(funcao_js("faixasSemRegistro") + chamada) == ["1–2, 5–6, 8", ""]
+
+
+def test_rm03_series_navais_declaram_exclusao_dos_submarinos_balisticos():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert "Tonelagem naval total" not in html and "adimensional" not in js + met
+    for medida in ("participacao_tonelagem_mundial", "tonelagem_total", "navios_total"):
+        opcao = re.search(rf'<option value="{medida}">([^<]+)<', html).group(1)
+        assert "sem submarinos de mísseis balísticos" in opcao, medida
+        assert re.search(rf"{medida}: \{{[^}}]*nota: NOTA_SEM_SSBN", js), medida
+    assert "ballsub_ton" in met and "toneladas² por navio" in met
+
+
+def test_rm04_lacuna_naval_informa_orientacao_dos_autores_sem_converter():
+    js, met = SCRIPTS["app.js"], PAGINAS["metodologia.html"]
+    assert "não zero.\";" not in js[js.index("function painelNaval"):js.index("function painelIndicadores")]
+    assert "orientam ler ausência como zero" in js and "não converte para zero" in js
+    assert "1945-1953" in met and "1949-1952" in met
+
+
+def test_rm05_comparabilidade_da_frota_e_propriedade():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert "Em 2011, a fonte primária mudou para todos os países" in js and "em 2011 a fonte primária mudou" in met
+    assert "1.000 GT" in js and "1.000 GT" in met
+    assert "beneficiários finais" not in html and "responsabilidade comercial" in html
+
+
+def test_rm06_gasto_militar_sob_termos_do_sipri():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert 'chave.startsWith("gasto_militar")' in js
+    for texto in (js, html, met):
+        assert "SIPRI" in texto
+    assert "sipri.org/about/terms-and-conditions" in met
+    assert "CC BY" not in ex.FONTES["sipri"]["licenca"]
+
+
+def test_rm07_transporte_tem_como_denominador_os_servicos_comerciais():
+    js = SCRIPTS["app.js"]
+    assert "% das importações de serviços comerciais" in js and "% das exportações de serviços comerciais" in js
+
+
+def test_rm08_porta_avioes_separa_fato_de_hipotese_e_citacao_de_2014():
+    met = PAGINAS["metodologia.html"]
+    assert "hipótese ainda não confirmada pelos autores" in met and "Portaria nº 328/MB" in met
+    for texto in (met, (RAIZ / "docs/fontes.md").read_text(encoding="utf-8"), (RAIZ / "docs/hipotese.md").read_text(encoding="utf-8")):
+        assert "p. 602-629, 2014" in texto
+
+
+def test_c1_manifesto_do_wdi_registra_licenca_do_sipri_so_nos_dois_indicadores(tmp_path, monkeypatch):
+    import comum
+    import wdi
+    import yaml
+    cfg = yaml.safe_load(open(RAIZ / "config.yaml", encoding="utf-8"))
+    sipri = {"MS.MIL.XPND.GD.ZS", "MS.MIL.XPND.CD"}
+    assert sipri <= set(cfg["fontes"]["wdi"]["indicadores"])
+
+    def baixar_falso(url, destino, **k):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps([{"pages": 1}, [
+            {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"}, "date": "2020", "value": 1.0}]]))
+        return destino
+
+    monkeypatch.setattr(wdi, "TMP", tmp_path)
+    monkeypatch.setattr(wdi, "baixar", baixar_falso)
+    monkeypatch.setattr(wdi, "enviar_bucket", lambda cfg, a, p: f"gs://b/{p}/{a.name}")
+    monkeypatch.setattr(wdi, "carregar_protegido", lambda *a, **k: (True, "ok", None))
+    manifesto = comum.Manifesto()
+    wdi.coletar(cfg, manifesto)
+    licencas = {i["arquivo"][:-5]: i["licenca"] for i in manifesto.itens if i["estado"] == "BAIXADO"}
+    assert set(licencas) == set(cfg["fontes"]["wdi"]["indicadores"])
+    for ind, lic in licencas.items():
+        assert ("SIPRI" in lic) == (ind in sipri) and ("CC BY" in lic) == (ind not in sipri), ind
+
+
+def test_c2_mudanca_so_nas_fontes_atualiza_metadados_e_preserva_dados(tmp_path, monkeypatch):
+    destino = tmp_path / "dados"
+    monkeypatch.setattr(ex, "DESTINO", destino)
+    linhas = [linha("mahan_cobertura", ordem=i, elemento=str(i), situacao="q") for i in range(1, 7)]
+
+    def publicar(n, ultima):
+        d = tmp_path / n
+        d.mkdir()
+        return ex.publicar(d, {"mahan_cobertura": ex.gravar(d, "mahan_cobertura", linhas)}, ultima)
+
+    def ler():
+        return {p.name: p.read_bytes() for p in destino.iterdir()}
+
+    assert publicar("a", "2026-12-16") is True
+    antes = ler()
+    meta_antes = json.loads(antes["metadados.json"])
+    novas = {**ex.FONTES, "wdi": {**ex.FONTES["wdi"], "licenca": "licença revista"}}
+    monkeypatch.setattr(ex, "FONTES", novas)
+    assert publicar("b", "2027-01-03") is True
+    depois = ler()
+    meta = json.loads(depois["metadados.json"])
+    assert meta["fontes"] == novas and "fontes_atualizadas_em" in meta
+    # Séries, hashes e dados da exportação original intactos.
+    assert {k: v for k, v in antes.items() if k != "metadados.json"} == {k: v for k, v in depois.items() if k != "metadados.json"}
+    for campo in ("hash_dados", "arquivos", "atualizado_em", "ultima_coleta", "run_id", "git_commit"):
+        assert meta[campo] == meta_antes[campo], campo
+    assert ex.validar_publicado() == []
+    # Idempotência: repetir sem mudança não regrava nada.
+    assert publicar("c", "2027-01-04") is False
+    assert ler() == depois
+
+
+def test_c3_argus_e_o_primeiro_com_conves_de_voo_integral_com_fonte():
+    for texto in (SCRIPTS["app.js"], PAGINAS["metodologia.html"]):
+        assert "primeiro navio com convés de voo de comprimento integral" in texto
+        assert "primeiros porta-aviões em serviço" not in texto
+    assert "history.navy.mil" in PAGINAS["metodologia.html"]

@@ -3,7 +3,8 @@
 - Lê só as views analíticas (nunca tabelas brutas), com teto de bytes por consulta.
 - Grava JSON e CSV num diretório temporário e valida antes de publicar.
 - Só copia para site/dados/ se todos os conjuntos passarem na validação E o conteúdo
-  tiver mudado (hash dos dados): evita exportações duplicadas.
+  tiver mudado (hash dos dados): evita exportações duplicadas. Se só as informações das
+  fontes mudarem (licença, por exemplo), regrava apenas o metadados.json.
 - A cópia local é sequencial, não atômica. A integridade da publicação vem da ordem do
   workflow: o commit em site/dados/ e a implantação no Pages só rodam se todas as
   etapas anteriores (exportação, validação dos hashes, testes) tiverem sucesso.
@@ -65,11 +66,18 @@ CONJUNTOS = {
 FONTES = {
     "wdi": {"nome": "Banco Mundial, World Development Indicators", "licenca": "CC BY 4.0",
             "url_licenca": "https://datacatalog.worldbank.org/search/dataset/0037712"},
+    # Os indicadores de gasto militar do WDI são do SIPRI e não estão sob CC BY 4.0.
+    "sipri": {"nome": "SIPRI Military Expenditure Database (indicadores de gasto militar, via WDI)",
+              "licenca": "Termos do SIPRI; uso comercial exige licença",
+              "url_licenca": "https://www.sipri.org/about/terms-and-conditions"},
     "unctad": {"nome": "UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)",
                "licenca": "CC BY 3.0 IGO", "url_licenca": "https://unctadstat.unctad.org/EN/About.html"},
     "crisher_souva": {"nome": "Crisher & Souva, Power at Sea 2.0 (Harvard Dataverse, doi:10.7910/DVN/CW50N0)",
                       "licenca": "CC0 1.0", "url_licenca": "https://doi.org/10.7910/DVN/CW50N0"},
 }
+
+
+AVISO_ANTAQ = "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS."
 
 
 def sql_conjunto(p: str, d: str, nome: str) -> str:
@@ -128,16 +136,29 @@ def hash_dados(arquivos: dict[str, dict]) -> str:
 
 
 def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
-    """Substitui site/dados se o conteúdo mudou. Devolve True se publicou."""
+    """Atualiza site/dados se algo mudou. Devolve True se gravou.
+
+    - Dados novos: substitui os conjuntos e os metadados.
+    - Dados iguais, informações das fontes novas (licença, nome, aviso): regrava só o
+      metadados.json. Séries, hashes, data e execução da exportação dos dados ficam como estão.
+    - Nada mudou: não grava nada.
+    """
     meta_atual = DESTINO / "metadados.json"
     novo_hash = hash_dados(arquivos)
     if meta_atual.exists():
         try:
-            if json.loads(meta_atual.read_text(encoding="utf-8")).get("hash_dados") == novo_hash:
-                log.info("dados inalterados (hash %s): nada a publicar", novo_hash[:12])
-                return False
+            atual = json.loads(meta_atual.read_text(encoding="utf-8"))
         except (ValueError, OSError):
-            pass
+            atual = {}
+        if atual.get("hash_dados") == novo_hash:
+            informacoes = {"fontes": FONTES, "antaq": AVISO_ANTAQ}
+            if all(atual.get(k) == v for k, v in informacoes.items()):
+                log.info("dados e fontes inalterados (hash %s): nada a publicar", novo_hash[:12])
+                return False
+            atual.update(informacoes, fontes_atualizadas_em=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+            meta_atual.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding="utf-8")
+            log.info("dados inalterados (hash %s); informações das fontes atualizadas", novo_hash[:12])
+            return True
     meta = {
         "atualizado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "ultima_coleta": ultima_coleta,
@@ -146,7 +167,7 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
         "hash_dados": novo_hash,
         "arquivos": arquivos,
         "fontes": FONTES,
-        "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS.",
+        "antaq": AVISO_ANTAQ,
     }
     (tmp / "metadados.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     DESTINO.mkdir(parents=True, exist_ok=True)
