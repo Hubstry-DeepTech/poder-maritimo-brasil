@@ -47,6 +47,11 @@
    "licenca": "CC BY 4.0",
    "url_licenca": "https://datacatalog.worldbank.org/search/dataset/0037712"
   },
+  "sipri": {
+   "nome": "SIPRI Military Expenditure Database (indicadores de gasto militar, via WDI)",
+   "licenca": "Termos do SIPRI; uso comercial exige licença",
+   "url_licenca": "https://www.sipri.org/about/terms-and-conditions"
+  },
   "unctad": {
    "nome": "UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)",
    "licenca": "CC BY 3.0 IGO",
@@ -58,5 +63,6 @@
    "url_licenca": "https://doi.org/10.7910/DVN/CW50N0"
   }
  },
- "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS."
+ "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS.",
+ "fontes_atualizadas_em": "2026-12-28T14:16:46+00:00"
 }
