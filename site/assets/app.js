@@ -29,11 +29,14 @@
   };
   const NOTA_SEM_SSBN = "Soma a frota-base e, desde 1955, os navios anfíbios. Não inclui os submarinos de mísseis balísticos, "
     + "que a base registra em variável separada (afeta Estados Unidos, Reino Unido e China).";
+  // Universo da medida, sempre visível acima do gráfico (os rótulos curtos não o trazem).
+  const UNIVERSO_SEM_SSBN = "Não inclui submarinos de mísseis balísticos.";
   const MEDIDAS_NAVAL = {
-    participacao_tonelagem_mundial: { rotulo: "% da tonelagem naval mundial (sem submarinos de mísseis balísticos)", fmt: "pct", escala: 100, nota: NOTA_SEM_SSBN },
-    tonelagem_total: { rotulo: "toneladas (sem submarinos de mísseis balísticos)", fmt: "num", nota: NOTA_SEM_SSBN },
-    navios_total: { rotulo: "navios (sem submarinos de mísseis balísticos)", fmt: "int", nota: NOTA_SEM_SSBN },
-    navy_strength: { rotulo: "força naval dos autores (tonelagem² ÷ número de navios)", fmt: "dec",
+    participacao_tonelagem_mundial: { rotulo: "% da tonelagem naval mundial", fmt: "pct", escala: 100, universo: UNIVERSO_SEM_SSBN, nota: NOTA_SEM_SSBN },
+    tonelagem_total: { rotulo: "toneladas", fmt: "num", universo: UNIVERSO_SEM_SSBN, nota: NOTA_SEM_SSBN },
+    navios_total: { rotulo: "navios", fmt: "int", universo: UNIVERSO_SEM_SSBN, nota: NOTA_SEM_SSBN },
+    navy_strength: { rotulo: "tonelagem² ÷ número de navios", fmt: "dec",
+      universo: "Medida dos autores. Inclui submarinos de mísseis balísticos.",
       nota: "Medida dos autores: tonelagem total ao quadrado dividida pelo número de navios. Ao contrário das séries de tonelagem e de número de navios deste painel, inclui os submarinos de mísseis balísticos." },
     navios_acima_10mil_t: { rotulo: "navios acima de 10 mil t (contagem-base, sem anfíbios)", fmt: "int",
       nota: "Série bigship10k: contagem-base dos autores, sem navios anfíbios. A base também traz a série que inclui anfíbios (opção ao lado); os universos diferem e uma não substitui a outra." },
@@ -127,6 +130,17 @@
       if (u && u[1] === a - 1) u[1] = a; else faixas.push([a, a]);
     }
     return faixas.map(([i, f]) => (i === f ? String(i) : i + "–" + f)).join(", ");
+  }
+
+  /* Título do eixo em linhas curtas nas telas estreitas, para não invadir a legenda. */
+  function quebrarRotulo(texto, limite) {
+    const linhas = [];
+    for (const palavra of texto.split(" ")) {
+      const u = linhas.length - 1;
+      if (u >= 0 && (linhas[u] + " " + palavra).length <= limite) linhas[u] += " " + palavra;
+      else linhas.push(palavra);
+    }
+    return linhas;
   }
 
   /* ---------- plugins de gráfico ---------- */
@@ -245,7 +259,7 @@
             beginAtZero: opcoes.zero !== false,
             ticks: { color: texto2, callback: (v) => formatarEixo(v, fmt) },
             grid: { color: grade },
-            title: { display: true, text: opcoes.rotuloY, color: texto2 },
+            title: { display: true, text: caixa.clientWidth < 520 ? quebrarRotulo(opcoes.rotuloY, 28) : opcoes.rotuloY, color: texto2 },
           },
         },
         plugins: {
@@ -410,6 +424,8 @@
       if (!r.length) continue;
       series.push({ label: p.nome, curto: p.nome, cor: p.cor, ponto: p.ponto, data: serie(r, medida, m.escala) });
     }
+    $("u-naval").textContent = m.universo || "";
+    $("u-naval").hidden = !m.universo;
     grafico("g-naval", series, { rotuloY: m.rotulo, fmt: m.fmt, vazio: "Sem dados navais para os países e anos escolhidos (a base não tem a série Mundo)." });
     const tab = serieParaTabela(series, m.fmt);
     tabela("t-naval-dados", tab.colunas, tab.linhas);

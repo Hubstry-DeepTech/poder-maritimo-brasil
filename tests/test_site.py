@@ -396,9 +396,12 @@ def test_rm03_series_navais_declaram_exclusao_dos_submarinos_balisticos():
     js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
     assert "Tonelagem naval total" not in html and "adimensional" not in js + met
     for medida in ("participacao_tonelagem_mundial", "tonelagem_total", "navios_total"):
-        opcao = re.search(rf'<option value="{medida}">([^<]+)<', html).group(1)
-        assert "sem submarinos de mísseis balísticos" in opcao, medida
-        assert re.search(rf"{medida}: \{{[^}}]*nota: NOTA_SEM_SSBN", js), medida
+        # Rótulo curto (celular): a exclusão fica no aviso acima do gráfico e na nota.
+        assert re.search(rf"{medida}: \{{[^}}]*universo: UNIVERSO_SEM_SSBN, nota: NOTA_SEM_SSBN", js), medida
+    assert 'UNIVERSO_SEM_SSBN = "Não inclui submarinos de mísseis balísticos."' in js
+    assert "Medida dos autores. Inclui submarinos de mísseis balísticos." in js
+    assert '$("u-naval").textContent = m.universo' in js
+    assert html.index('id="u-naval"') < html.index('id="g-naval"')
     assert "ballsub_ton" in met and "toneladas² por navio" in met
 
 
@@ -500,3 +503,11 @@ def test_c3_argus_e_o_primeiro_com_conves_de_voo_integral_com_fonte():
         assert "primeiro navio com convés de voo de comprimento integral" in texto
         assert "primeiros porta-aviões em serviço" not in texto
     assert "history.navy.mil" in PAGINAS["metodologia.html"]
+
+
+# ------------------------------------------------ PMB-CELULAR-01
+
+def test_cel01_rotulo_do_eixo_quebra_sem_perder_texto():
+    texto = "navios acima de 10 mil t (contagem-base, sem anfíbios)"
+    linhas = rodar_js(funcao_js("quebrarRotulo") + f"console.log(JSON.stringify(quebrarRotulo({json.dumps(texto)}, 28)))")
+    assert " ".join(linhas) == texto and len(linhas) > 1 and max(map(len, linhas)) <= 28

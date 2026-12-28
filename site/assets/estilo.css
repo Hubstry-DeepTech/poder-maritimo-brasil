@@ -124,3 +124,12 @@ h3.sub { margin-top: 1.5rem; font-size: 1.05rem; color: var(--texto); }
 .rodape .selo { background: #ffffff; border-radius: 6px; padding: .35rem .5rem; display: inline-block; line-height: 0; }
 .rodape .selo img { width: 150px; height: auto; }
 .rodape .nota-selo { font-size: .85rem; }
+.universo { font-size: .92rem; margin: 0 0 .6rem; padding-left: .7rem; border-left: 3px solid var(--aviso-borda); }
+.filtros select { text-overflow: ellipsis; }
+/* Celular: gráfico na largura toda e tabelas da metodologia sem rolagem lateral da página. */
+@media (max-width: 520px) {
+  figure { margin-left: 0; margin-right: 0; }
+  article.metodo table { font-size: .82rem; }
+  article.metodo table td, article.metodo table th { padding: .35rem .4rem; }
+  article.metodo table td:first-child, article.metodo table a { overflow-wrap: anywhere; }
+}
