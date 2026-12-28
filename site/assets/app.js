@@ -27,25 +27,31 @@
     mil_gt: { rotulo: "mil toneladas de arqueação bruta (GT)", fmt: "num" },
     navios: { rotulo: "navios", fmt: "int" },
   };
+  const NOTA_SEM_SSBN = "Soma a frota-base e, desde 1955, os navios anfíbios. Não inclui os submarinos de mísseis balísticos, "
+    + "que a base registra em variável separada (afeta Estados Unidos, Reino Unido e China).";
   const MEDIDAS_NAVAL = {
-    participacao_tonelagem_mundial: { rotulo: "% da tonelagem naval mundial", fmt: "pct", escala: 100 },
-    tonelagem_total: { rotulo: "toneladas", fmt: "num" },
-    navios_total: { rotulo: "navios", fmt: "int" },
-    navy_strength: { rotulo: "força naval (medida dos autores, adimensional)", fmt: "dec" },
+    participacao_tonelagem_mundial: { rotulo: "% da tonelagem naval mundial (sem submarinos de mísseis balísticos)", fmt: "pct", escala: 100, nota: NOTA_SEM_SSBN },
+    tonelagem_total: { rotulo: "toneladas (sem submarinos de mísseis balísticos)", fmt: "num", nota: NOTA_SEM_SSBN },
+    navios_total: { rotulo: "navios (sem submarinos de mísseis balísticos)", fmt: "int", nota: NOTA_SEM_SSBN },
+    navy_strength: { rotulo: "força naval dos autores (tonelagem² ÷ número de navios)", fmt: "dec",
+      nota: "Medida dos autores: tonelagem total ao quadrado dividida pelo número de navios. Ao contrário das séries de tonelagem e de número de navios deste painel, inclui os submarinos de mísseis balísticos." },
     navios_acima_10mil_t: { rotulo: "navios acima de 10 mil t (contagem-base, sem anfíbios)", fmt: "int",
       nota: "Série bigship10k: contagem-base dos autores, sem navios anfíbios. A base também traz a série que inclui anfíbios (opção ao lado); os universos diferem e uma não substitui a outra." },
     navios_acima_10mil_t_com_anfibios: { rotulo: "navios acima de 10 mil t (base + anfíbios)", fmt: "int",
       nota: "Série bigships10k_grandtotal: contagem-base dos autores mais navios anfíbios. Difere da contagem-base em parte das observações; uma não substitui a outra." },
-    porta_avioes: { rotulo: "porta-aviões", fmt: "int" },
+    porta_avioes: { rotulo: "porta-aviões", fmt: "int",
+      nota: "Classificação dos autores. A série começa em 1906 e registra navios antes dos primeiros porta-aviões em serviço (HMS Argus, 1918; USS Langley, 1922); "
+        + "uma explicação possível, que o dicionário da base não confirma, é a contagem de cascos convertidos depois. "
+        + "Brasil: desde 2019 a base conta um navio de assalto anfíbio e nenhum porta-aviões; a Marinha do Brasil denomina o Atlântico Navio-Aeródromo Multipropósito desde novembro de 2020." },
     submarinos_diesel: { rotulo: "submarinos convencionais", fmt: "int" },
     submarinos_nucleares_ataque: { rotulo: "submarinos nucleares de ataque", fmt: "int" },
   };
   const INDICADORES = [
-    ["conectividade_linhas_regulares", "Conectividade às linhas regulares de navegação", "índice da UNCTAD", "dec"],
+    ["conectividade_linhas_regulares", "Conectividade às linhas regulares de navegação", "índice da UNCTAD, máximo de 2004 = 100", "dec"],
     ["trafego_conteineres_teu", "Tráfego portuário de contêineres", "TEU (contêineres de 20 pés)", "num"],
-    ["transporte_pct_importacoes_servicos", "Transporte nas importações de serviços", "% das importações de serviços", "pct"],
-    ["transporte_pct_exportacoes_servicos", "Transporte nas exportações de serviços", "% das exportações de serviços", "pct"],
-    ["indice_dependencia", "Diferença entre as participações do transporte nas importações e nas exportações de serviços (todos os modais)", "pontos percentuais", "dec"],
+    ["transporte_pct_importacoes_servicos", "Transporte nas importações de serviços comerciais", "% das importações de serviços comerciais", "pct"],
+    ["transporte_pct_exportacoes_servicos", "Transporte nas exportações de serviços comerciais", "% das exportações de serviços comerciais", "pct"],
+    ["indice_dependencia", "Diferença entre as participações do transporte nas importações e nas exportações de serviços comerciais (todos os modais)", "pontos percentuais", "dec"],
     ["comercio_pct_pib", "Comércio de bens e serviços", "% do PIB", "pct"],
     ["exportacoes_usd", "Exportações de bens e serviços", "US$ correntes", "num"],
     ["pib_usd", "Produto Interno Bruto (PIB)", "US$ correntes", "num"],
@@ -57,9 +63,9 @@
   const DESCRICOES = {
     frota_bandeira: "Frota sob bandeira (UNCTAD): total por país e mundo; Brasil também por tipo de navio",
     bandeira_propriedade: "Bandeira de registro × propriedade efetiva (UNCTAD), 2014 em diante",
-    poder_naval: "Poder naval (Power at Sea 2.0), 1865 a 2025",
-    indicadores: "Indicadores do Banco Mundial (WDI), país-ano",
-    dependencia_fretes: "Participação do transporte nas importações e exportações de serviços e a diferença entre elas (todos os modais)",
+    poder_naval: "Poder naval (Power at Sea 2.0), 1865 a 2025; tonelagem e número de navios sem submarinos de mísseis balísticos",
+    indicadores: "Indicadores do Banco Mundial (WDI), país-ano; gasto militar do SIPRI, sob termos próprios",
+    dependencia_fretes: "Participação do transporte nas importações e exportações de serviços comerciais e a diferença entre elas (todos os modais)",
     mahan_cobertura: "As seis condições de Mahan e a cobertura dos dados",
     mahan_indicadores: "Classificação de cada indicador em relação às condições",
   };
@@ -102,6 +108,26 @@
     return { ini: Number.isFinite(ini) ? ini : -Infinity, fim: Number.isFinite(fim) ? fim : Infinity };
   }
   function noIntervalo(ano) { const r = intervalo(); return ano >= r.ini && ano <= r.fim; }
+
+  /* Cobertura do detalhamento da bandeira nacional na tabela de propriedade, ano a ano.
+     Um ano detalhado não vale para os demais: a UNCTAD só detalha os 20 maiores registros de cada ano. */
+  function coberturaBandeira(linhas) {
+    const com = linhas.filter((l) => l.bandeira_detalhada).map((l) => l.ano);
+    const estado = com.length === 0 ? "nenhuma" : com.length === linhas.length ? "completa" : "parcial";
+    return { estado, anos: com };
+  }
+
+  /* Anos sem registro no período da base naval (1865 a 2025), em faixas: "1865–1868, 1945–1953". */
+  function faixasSemRegistro(anosComRegistro, ini, fim) {
+    const tem = new Set(anosComRegistro);
+    const faixas = [];
+    for (let a = ini; a <= fim; a++) {
+      if (tem.has(a)) continue;
+      const u = faixas[faixas.length - 1];
+      if (u && u[1] === a - 1) u[1] = a; else faixas.push([a, a]);
+    }
+    return faixas.map(([i, f]) => (i === f ? String(i) : i + "–" + f)).join(", ");
+  }
 
   /* ---------- plugins de gráfico ---------- */
   const pluginMira = {
@@ -320,8 +346,10 @@
     $("n-frota").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration and by type of ship (CC BY 3.0 IGO). "
       + "Lacunas indicam ausência de dado, não zero. "
       + (anosQuebra.length
-        ? "Quebras de série sinalizadas pela UNCTAD nos totais exibidos: " + anosQuebra.join("; ") + ". Compare os anos antes e depois de cada quebra com cautela."
-        : "Nenhuma quebra de série sinalizada pela UNCTAD nos totais exibidos.");
+        ? "Quebras de série sinalizadas pela UNCTAD nos totais exibidos: " + anosQuebra.join("; ") + ". Compare os anos antes e depois de cada quebra com cautela. "
+        : "Nenhuma quebra de série sinalizada por país pela UNCTAD nos totais exibidos. ")
+      + "Em 2011, a fonte primária mudou para todos os países (Lloyd's Register Fairplay até 2010; Clarksons Research desde 2011) e os pesqueiros deixaram de ser contados: "
+      + "parte da variação entre 2010 e 2011 pode vir da contagem. Cobre navios mercantes de 100 GT ou mais; valores do início de cada ano.";
 
     const tipos = linhas.filter((l) => l.pais_iso3 === "BRA" && !l.total_frota);
     const codigos = [...new Set(tipos.map((l) => l.tipo_navio_cod))].sort();
@@ -357,10 +385,18 @@
       { titulo: "Frota própria sob bandeira estrangeira (%)", fmt: "pct",
         valor: (l) => (l.pct_propria_sob_bandeira_estrangeira === null ? null : l.pct_propria_sob_bandeira_estrangeira * 100) },
     ], linhas);
-    const detalhada = r.some((l) => l.bandeira_detalhada);
+    const cob = coberturaBandeira(linhas);
+    const semInferir = "Elas não são inferidas como complemento da razão entre as duas frotas.";
+    const avisoCobertura = {
+      completa: "",
+      nenhuma: "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + " nos anos exibidos; por isso a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). " + semInferir,
+      parcial: "A tabela de propriedade da UNCTAD só detalha a bandeira " + p.de + " em " + cob.anos.join(", ")
+        + ": ela traz apenas os 20 maiores registros de cada ano. Nos demais anos exibidos, a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). " + semInferir,
+    };
     $("n-propriedade").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration e Fleet ownership by country of beneficial ownership (CC BY 3.0 IGO). "
       + "As duas linhas medem frotas diferentes: a de bandeira pode incluir navios de donos estrangeiros, e a de propriedade inclui navios sob outras bandeiras. A razão entre elas é indicador indireto, não participação. "
-      + (detalhada ? "" : "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + "; por isso a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). Elas não são inferidas como complemento da razão entre as duas frotas.");
+      + "Os cortes de tamanho também diferem: 100 GT ou mais na frota por bandeira e 1.000 GT ou mais na frota por propriedade. "
+      + (linhas.length ? avisoCobertura[cob.estado] : "");
   }
 
   /* ---------- painel 3: poder naval ---------- */
@@ -377,6 +413,12 @@
     grafico("g-naval", series, { rotuloY: m.rotulo, fmt: m.fmt, vazio: "Sem dados navais para os países e anos escolhidos (a base não tem a série Mundo)." });
     const tab = serieParaTabela(series, m.fmt);
     tabela("t-naval-dados", tab.colunas, tab.linhas);
+    const semRegistro = paisesSelecionados().filter((p) => series.some((s) => s.label === p.nome)).map((p) => {
+      const r = intervalo();
+      const faixas = faixasSemRegistro(linhas.filter((l) => l.pais_iso3 === p.iso).map((l) => l.ano),
+        Math.max(1865, r.ini), Math.min(2025, r.fim));
+      return faixas && p.nome + " " + faixas;
+    }).filter(Boolean);
     const cobertura = series.map((s) => {
       const v = s.data.filter((d) => d.y !== null);
       return v.length ? s.label + " " + v[0].x + "–" + v[v.length - 1].x : s.label + ": sem dado";
@@ -385,7 +427,9 @@
       + "Mede a dimensão material das marinhas de guerra segundo a metodologia dos autores; não mede o Poder Marítimo integral. "
       + (cobertura.length ? "Cobertura com dado no intervalo: " + cobertura.join("; ") + ". " : "")
       + (m.nota ? m.nota + " " : "")
-      + "Lacunas indicam ausência na base, não zero.";
+      + (semRegistro.length
+        ? "Anos sem registro na base: " + semRegistro.join("; ") + ". Os autores informam que a base não tem dados faltantes e orientam ler ausência como zero nas categorias cobertas; o site mantém a lacuna e não converte para zero."
+        : "");
   }
 
   /* ---------- painel 4: indicadores ---------- */
@@ -403,9 +447,11 @@
     const tab = serieParaTabela(series, def[3]);
     tabela("t-indicadores-dados", tab.colunas, tab.linhas);
     const info = (estado.dados.mahan_indicadores || []).find((l) => l.nome_indicador === chave);
-    let nota = "Fonte: Banco Mundial, World Development Indicators (CC BY 4.0). ";
+    let nota = chave.startsWith("gasto_militar")
+      ? "Fonte primária: SIPRI Military Expenditure Database (Stockholm International Peace Research Institute, doi:10.55163/CQGC9685), obtida pelo Banco Mundial, World Development Indicators. Uso sujeito aos termos do SIPRI, que exigem licença para uso comercial. "
+      : "Fonte: Banco Mundial, World Development Indicators (CC BY 4.0). ";
     if (chave === "indice_dependencia") {
-      nota += "Diferença, em pontos percentuais, entre a participação dos serviços de transporte nas importações e nas exportações de serviços. Inclui todos os modais (marítimo, aéreo, terrestre e outros) e não identifica bandeira nem propriedade dos navios; por isso não é medida de dependência do transporte marítimo estrangeiro. Valor positivo: o transporte pesa mais na cesta de serviços importados do que na de exportados. São fatias de cestas diferentes; servem para comparar trajetórias, não medem déficit em dólares. O nome interno da coluna (indice_dependencia) foi mantido por compatibilidade.";
+      nota += "Diferença, em pontos percentuais, entre a participação dos serviços de transporte nas importações e nas exportações de serviços comerciais. Inclui todos os modais (marítimo, aéreo, terrestre e outros) e não identifica bandeira nem propriedade dos navios; por isso não é medida de dependência do transporte marítimo estrangeiro. Valor positivo: o transporte pesa mais na cesta de serviços importados do que na de exportados. São fatias de cestas diferentes; servem para comparar trajetórias, não medem déficit em dólares. O nome interno da coluna (indice_dependencia) foi mantido por compatibilidade.";
     } else if (info) {
       nota += "Natureza: " + info.natureza + (info.elemento_mahan ? " da condição " + info.elemento_mahan : "")
         + (info.categoria_complementar ? " (" + info.categoria_complementar + ")" : "") + ". " + info.justificativa + ".";

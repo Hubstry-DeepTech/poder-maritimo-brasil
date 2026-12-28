@@ -65,6 +65,10 @@ CONJUNTOS = {
 FONTES = {
     "wdi": {"nome": "Banco Mundial, World Development Indicators", "licenca": "CC BY 4.0",
             "url_licenca": "https://datacatalog.worldbank.org/search/dataset/0037712"},
+    # Os indicadores de gasto militar do WDI são do SIPRI e não estão sob CC BY 4.0.
+    "sipri": {"nome": "SIPRI Military Expenditure Database (indicadores de gasto militar, via WDI)",
+              "licenca": "Termos do SIPRI; uso comercial exige licença",
+              "url_licenca": "https://www.sipri.org/about/terms-and-conditions"},
     "unctad": {"nome": "UNCTADstat (Conferência das Nações Unidas sobre Comércio e Desenvolvimento)",
                "licenca": "CC BY 3.0 IGO", "url_licenca": "https://unctadstat.unctad.org/EN/About.html"},
     "crisher_souva": {"nome": "Crisher & Souva, Power at Sea 2.0 (Harvard Dataverse, doi:10.7910/DVN/CW50N0)",

@@ -357,3 +357,81 @@ def test_p07_linhagem_wdi_vinculada_e_coberta():
     assert 'tabela="wdi"' in (RAIZ / "coleta/wdi.py").read_text(encoding="utf-8")
     src = (RAIZ / "coleta/pacote_auditoria.py").read_text(encoding="utf-8")
     assert "ABORTADO: linhagem incompleta" in src
+
+
+# ------------------------------------------------ PMB-REVISAO-METODOLOGICA-01
+
+def funcao_js(nome):
+    """Extrai uma função do app.js (termina na primeira chave com o recuo da declaração)."""
+    js = SCRIPTS["app.js"]
+    i = js.index(f"  function {nome}(")
+    return js[i:js.index("\n  }\n", i) + 4]
+
+
+def rodar_js(corpo):
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node indisponível")
+    return json.loads(subprocess.run([node, "-e", corpo], capture_output=True, text=True, check=True).stdout)
+
+
+def test_rm01_cobertura_da_bandeira_e_avaliada_ano_a_ano():
+    assert "some((l) => l.bandeira_detalhada)" not in SCRIPTS["app.js"]
+    casos = [[], [False, False], [False, True, False], [True, True]]
+    linhas = [[{"ano": 2016 + i, "bandeira_detalhada": b} for i, b in enumerate(c)] for c in casos]
+    saida = rodar_js(funcao_js("coberturaBandeira")
+                     + f"console.log(JSON.stringify({json.dumps(linhas)}.map(coberturaBandeira)))")
+    assert [c["estado"] for c in saida] == ["nenhuma", "nenhuma", "parcial", "completa"]
+    assert saida[2]["anos"] == [2017]
+
+
+def test_rm02_faixas_sem_registro():
+    chamada = "console.log(JSON.stringify([faixasSemRegistro([3,4,7],1,8), faixasSemRegistro([1,2],1,2)]))"
+    assert rodar_js(funcao_js("faixasSemRegistro") + chamada) == ["1–2, 5–6, 8", ""]
+
+
+def test_rm03_series_navais_declaram_exclusao_dos_submarinos_balisticos():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert "Tonelagem naval total" not in html and "adimensional" not in js + met
+    for medida in ("participacao_tonelagem_mundial", "tonelagem_total", "navios_total"):
+        opcao = re.search(rf'<option value="{medida}">([^<]+)<', html).group(1)
+        assert "sem submarinos de mísseis balísticos" in opcao, medida
+        assert re.search(rf"{medida}: \{{[^}}]*nota: NOTA_SEM_SSBN", js), medida
+    assert "ballsub_ton" in met and "toneladas² por navio" in met
+
+
+def test_rm04_lacuna_naval_informa_orientacao_dos_autores_sem_converter():
+    js, met = SCRIPTS["app.js"], PAGINAS["metodologia.html"]
+    assert "não zero.\";" not in js[js.index("function painelNaval"):js.index("function painelIndicadores")]
+    assert "orientam ler ausência como zero" in js and "não converte para zero" in js
+    assert "1945-1953" in met and "1949-1952" in met
+
+
+def test_rm05_comparabilidade_da_frota_e_propriedade():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert "Em 2011, a fonte primária mudou para todos os países" in js and "em 2011 a fonte primária mudou" in met
+    assert "1.000 GT" in js and "1.000 GT" in met
+    assert "beneficiários finais" not in html and "responsabilidade comercial" in html
+
+
+def test_rm06_gasto_militar_sob_termos_do_sipri():
+    js, html, met = SCRIPTS["app.js"], PAGINAS["index.html"], PAGINAS["metodologia.html"]
+    assert 'chave.startsWith("gasto_militar")' in js
+    for texto in (js, html, met):
+        assert "SIPRI" in texto
+    assert "sipri.org/about/terms-and-conditions" in met
+    assert "CC BY" not in ex.FONTES["sipri"]["licenca"]
+
+
+def test_rm07_transporte_tem_como_denominador_os_servicos_comerciais():
+    js = SCRIPTS["app.js"]
+    assert "% das importações de serviços comerciais" in js and "% das exportações de serviços comerciais" in js
+
+
+def test_rm08_porta_avioes_separa_fato_de_hipotese_e_citacao_de_2014():
+    met = PAGINAS["metodologia.html"]
+    assert "Hipótese não confirmada no dicionário dos autores" in met and "Portaria nº 328/MB" in met
+    for texto in (met, (RAIZ / "docs/fontes.md").read_text(encoding="utf-8"), (RAIZ / "docs/hipotese.md").read_text(encoding="utf-8")):
+        assert "p. 602-629, 2014" in texto
