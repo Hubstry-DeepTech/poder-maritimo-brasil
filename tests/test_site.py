@@ -432,6 +432,71 @@ def test_rm07_transporte_tem_como_denominador_os_servicos_comerciais():
 
 def test_rm08_porta_avioes_separa_fato_de_hipotese_e_citacao_de_2014():
     met = PAGINAS["metodologia.html"]
-    assert "Hipótese não confirmada no dicionário dos autores" in met and "Portaria nº 328/MB" in met
+    assert "hipótese ainda não confirmada pelos autores" in met and "Portaria nº 328/MB" in met
     for texto in (met, (RAIZ / "docs/fontes.md").read_text(encoding="utf-8"), (RAIZ / "docs/hipotese.md").read_text(encoding="utf-8")):
         assert "p. 602-629, 2014" in texto
+
+
+def test_c1_manifesto_do_wdi_registra_licenca_do_sipri_so_nos_dois_indicadores(tmp_path, monkeypatch):
+    import comum
+    import wdi
+    import yaml
+    cfg = yaml.safe_load(open(RAIZ / "config.yaml", encoding="utf-8"))
+    sipri = {"MS.MIL.XPND.GD.ZS", "MS.MIL.XPND.CD"}
+    assert sipri <= set(cfg["fontes"]["wdi"]["indicadores"])
+
+    def baixar_falso(url, destino, **k):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps([{"pages": 1}, [
+            {"countryiso3code": "BRA", "country": {"id": "BR", "value": "Brazil"}, "date": "2020", "value": 1.0}]]))
+        return destino
+
+    monkeypatch.setattr(wdi, "TMP", tmp_path)
+    monkeypatch.setattr(wdi, "baixar", baixar_falso)
+    monkeypatch.setattr(wdi, "enviar_bucket", lambda cfg, a, p: f"gs://b/{p}/{a.name}")
+    monkeypatch.setattr(wdi, "carregar_protegido", lambda *a, **k: (True, "ok", None))
+    manifesto = comum.Manifesto()
+    wdi.coletar(cfg, manifesto)
+    licencas = {i["arquivo"][:-5]: i["licenca"] for i in manifesto.itens if i["estado"] == "BAIXADO"}
+    assert set(licencas) == set(cfg["fontes"]["wdi"]["indicadores"])
+    for ind, lic in licencas.items():
+        assert ("SIPRI" in lic) == (ind in sipri) and ("CC BY" in lic) == (ind not in sipri), ind
+
+
+def test_c2_mudanca_so_nas_fontes_atualiza_metadados_e_preserva_dados(tmp_path, monkeypatch):
+    destino = tmp_path / "dados"
+    monkeypatch.setattr(ex, "DESTINO", destino)
+    linhas = [linha("mahan_cobertura", ordem=i, elemento=str(i), situacao="q") for i in range(1, 7)]
+
+    def publicar(n, ultima):
+        d = tmp_path / n
+        d.mkdir()
+        return ex.publicar(d, {"mahan_cobertura": ex.gravar(d, "mahan_cobertura", linhas)}, ultima)
+
+    def ler():
+        return {p.name: p.read_bytes() for p in destino.iterdir()}
+
+    assert publicar("a", "2026-12-16") is True
+    antes = ler()
+    meta_antes = json.loads(antes["metadados.json"])
+    novas = {**ex.FONTES, "wdi": {**ex.FONTES["wdi"], "licenca": "licença revista"}}
+    monkeypatch.setattr(ex, "FONTES", novas)
+    assert publicar("b", "2027-01-03") is True
+    depois = ler()
+    meta = json.loads(depois["metadados.json"])
+    assert meta["fontes"] == novas and "fontes_atualizadas_em" in meta
+    # Séries, hashes e dados da exportação original intactos.
+    assert {k: v for k, v in antes.items() if k != "metadados.json"} == {k: v for k, v in depois.items() if k != "metadados.json"}
+    for campo in ("hash_dados", "arquivos", "atualizado_em", "ultima_coleta", "run_id", "git_commit"):
+        assert meta[campo] == meta_antes[campo], campo
+    assert ex.validar_publicado() == []
+    # Idempotência: repetir sem mudança não regrava nada.
+    assert publicar("c", "2027-01-04") is False
+    assert ler() == depois
+
+
+def test_c3_argus_e_o_primeiro_com_conves_de_voo_integral_com_fonte():
+    for texto in (SCRIPTS["app.js"], PAGINAS["metodologia.html"]):
+        assert "primeiro navio com convés de voo de comprimento integral" in texto
+        assert "primeiros porta-aviões em serviço" not in texto
+    assert "history.navy.mil" in PAGINAS["metodologia.html"]

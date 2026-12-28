@@ -1,7 +1,8 @@
 """Indicadores do Banco Mundial (World Development Indicators, WDI) via API v2.
 
 Saída: tabela `wdi` em formato longo (pais, indicador, ano, valor).
-Licença dos dados: CC BY 4.0, com atribuição ao Banco Mundial e à fonte primária.
+Licença dos dados: CC BY 4.0, com atribuição ao Banco Mundial e à fonte primária, exceto
+os indicadores de gasto militar, sujeitos aos termos do SIPRI (ver LICENCAS_DE_TERCEIROS).
 Valores ausentes não viram zero: simplesmente não geram linha.
 """
 from __future__ import annotations
@@ -13,6 +14,15 @@ from comum import (FALHA, PARCIAL, TMP, Resultado, baixar, carregar_protegido, e
 
 API = "https://api.worldbank.org/v2/country/{paises}/indicator/{ind}?format=json&per_page=20000&date={ini}:2100"
 LICENCA = "CC BY 4.0 (Banco Mundial, WDI)"
+LICENCA_SIPRI = ("Termos do SIPRI (Stockholm International Peace Research Institute); citação obrigatória; "
+                 "uso comercial exige licença: https://www.sipri.org/about/terms-and-conditions")
+# Indicadores que o Banco Mundial republica sob os termos de terceiros, não sob CC BY 4.0.
+LICENCAS_DE_TERCEIROS = {"MS.MIL.XPND.GD.ZS": LICENCA_SIPRI, "MS.MIL.XPND.CD": LICENCA_SIPRI}
+
+
+def licenca_do_indicador(indicador: str) -> str:
+    """Licença registrada no manifesto para cada indicador do WDI."""
+    return LICENCAS_DE_TERCEIROS.get(indicador, LICENCA)
 
 
 def validar_pagina(pagina) -> None:
@@ -58,7 +68,7 @@ def coletar(cfg: dict, manifesto) -> Resultado:
             if not novas:
                 raise ValueError("resposta sem nenhum valor")
             anos = [r["ano"] for r in novas]
-            manifesto.registrar("wdi", url, destino, LICENCA, uri_bruto=uri, tabela="wdi", linhas=len(novas),
+            manifesto.registrar("wdi", url, destino, licenca_do_indicador(ind), uri_bruto=uri, tabela="wdi", linhas=len(novas),
                                 cobertura_ini=min(anos), cobertura_fim=max(anos), codificacao="utf-8")
             log.info("WDI %s: %d valores", ind, len(novas))
             linhas.extend(novas)

@@ -40,8 +40,8 @@
     navios_acima_10mil_t_com_anfibios: { rotulo: "navios acima de 10 mil t (base + anfíbios)", fmt: "int",
       nota: "Série bigships10k_grandtotal: contagem-base dos autores mais navios anfíbios. Difere da contagem-base em parte das observações; uma não substitui a outra." },
     porta_avioes: { rotulo: "porta-aviões", fmt: "int",
-      nota: "Classificação dos autores. A série começa em 1906 e registra navios antes dos primeiros porta-aviões em serviço (HMS Argus, 1918; USS Langley, 1922); "
-        + "uma explicação possível, que o dicionário da base não confirma, é a contagem de cascos convertidos depois. "
+      nota: "Classificação dos autores. A base registra três porta-aviões britânicos em 1906 e um dos Estados Unidos em 1912, antes da entrada em serviço do HMS Argus, primeiro navio com convés de voo de comprimento integral (1918), e do USS Langley (1922). "
+        + "Uma possível explicação é a contagem retrospectiva de cascos convertidos depois, hipótese não confirmada pelos autores. "
         + "Brasil: desde 2019 a base conta um navio de assalto anfíbio e nenhum porta-aviões; a Marinha do Brasil denomina o Atlântico Navio-Aeródromo Multipropósito desde novembro de 2020." },
     submarinos_diesel: { rotulo: "submarinos convencionais", fmt: "int" },
     submarinos_nucleares_ataque: { rotulo: "submarinos nucleares de ataque", fmt: "int" },
