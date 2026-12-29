@@ -408,8 +408,8 @@
       parcial: "Os arquivos publicados só trazem a parcela sob bandeira nacional em " + cob.anos.join(", ") + "; nos demais anos exibidos ela fica ausente, não é zero. ",
     };
     const TERRITORIO = {
-      GBR: "Na frota própria, a bandeira nacional do Reino Unido inclui Ilha de Man, Guernsey e Jersey; a frota por bandeira conta a Ilha de Man em separado. ",
-      USA: "Na frota própria, a bandeira nacional dos Estados Unidos inclui Porto Rico e Ilhas Virgens Americanas. ",
+      GBR: "Na frota própria, a bandeira nacional do Reino Unido inclui Ilha de Man, Guernsey e Jersey; a frota por bandeira conta a Ilha de Man em separado e não tem linha para Guernsey nem Jersey. ",
+      USA: "Na frota própria, a bandeira nacional dos Estados Unidos inclui Porto Rico e Ilhas Virgens Americanas; a frota por bandeira os conta em separado, com efeito desprezível. ",
     };
     $("n-propriedade").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration e Fleet ownership by country of beneficial ownership (CC BY 3.0 IGO). "
       + "As duas linhas medem frotas diferentes: a de bandeira pode incluir navios de donos estrangeiros, e a de propriedade inclui navios sob outras bandeiras. A razão entre elas é indicador indireto, não participação. "

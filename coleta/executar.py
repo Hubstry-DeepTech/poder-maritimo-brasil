@@ -39,9 +39,14 @@ CONTROLES = [
     ("unctad_fleetbeneficialowners: chave (ano, bandeira, proprietário) única", "unctad",
      "SELECT COUNT(*) - COUNT(DISTINCT CONCAT(year,'|',flagofregistration,'|',beneficialownership)) "
      "FROM `{p}.{d}.unctad_fleetbeneficialowners`"),
-    ("v_bandeira_vs_propriedade: parcelas nacional e estrangeira presentes e dentro do total", "unctad",
-     "SELECT COUNTIF(propria_bandeira_desconhecida_mil_tpb IS NULL OR propria_bandeira_desconhecida_mil_tpb < -0.01) "
+    ("v_bandeira_vs_propriedade: parcelas presentes, não negativas e dentro do total", "unctad",
+     "SELECT COUNTIF(propria_mil_tpb <= 0 OR propria_bandeira_nacional_mil_tpb < 0 "
+     "OR propria_bandeira_estrangeira_mil_tpb < 0 OR propria_bandeira_desconhecida_mil_tpb IS NULL "
+     "OR propria_bandeira_desconhecida_mil_tpb < -0.01) "
      "FROM `{p}.{d}.v_bandeira_vs_propriedade` WHERE propria_mil_tpb IS NOT NULL"),
+    ("v_bandeira_vs_propriedade: frota por bandeira positiva e nenhuma linha vazia", "unctad",
+     "SELECT COUNTIF(bandeira_mil_tpb <= 0 OR (bandeira_mil_tpb IS NULL AND propria_mil_tpb IS NULL)) "
+     "FROM `{p}.{d}.v_bandeira_vs_propriedade`"),
     ("v_bandeira_vs_propriedade: 65 combinações país-ano de 2014 a 2026 completas", "unctad",
      "SELECT 65 - COUNT(DISTINCT IF(ano BETWEEN 2014 AND 2026 AND propria_bandeira_desconhecida_mil_tpb IS NOT NULL "
      "AND bandeira_mil_tpb IS NOT NULL, CONCAT(pais_iso3,'|',CAST(ano AS STRING)), NULL)) "
