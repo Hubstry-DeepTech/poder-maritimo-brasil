@@ -2,6 +2,8 @@
 
 Calcula a view da branch em tabelas temporárias, sobre os dados reais, e confere:
 - as três parcelas (nacional, estrangeira, desconhecida) somam o total em todas as linhas;
+- as 65 combinações país-ano de 2014 a 2026 existem e estão completas;
+- os controles de qualidade da coleta sobre esta view dão zero violações;
 - os percentuais de 2026 são os publicados pela UNCTAD na Tabela II.5.
 Imprime a comparação com o que está publicado hoje em site/dados (antes x depois).
 Falha se alguma conferência não bater. Usado no CI das branches, antes do merge.
@@ -12,6 +14,7 @@ import json
 import sys
 
 from comum import RAIZ, carregar_config
+from executar import CONTROLES
 from exportar_site import normalizar, validar_coerencia
 from seguro import consultar
 from validar_sql import montar_script
@@ -19,7 +22,6 @@ from validar_sql import montar_script
 # UNCTAD, Review of Maritime Transport 2026, cap. II, Tabela II.5: bandeira estrangeira em %
 # do total, 1º de janeiro de 2026. https://unctad.org/system/files/official-document/rmt2026ch2_en.pdf
 OFICIAL_2026 = {"BRA": 66.7, "USA": 76.1, "GBR": 85.5, "CHN": 61.8, "JPN": 82.2}
-LINHAS_ESPERADAS = 65  # 5 países, 2014 a 2026: mínimo, cresce com os anos novos
 VIEW = "v_bandeira_vs_propriedade"
 PCT = "pct_propria_sob_bandeira_estrangeira"
 
@@ -65,8 +67,14 @@ def main() -> int:
     antes = json.loads((RAIZ / "site" / "dados" / "bandeira_propriedade.json").read_text(encoding="utf-8"))
 
     erros = validar_coerencia("bandeira_propriedade", depois) + divergencias_oficiais(depois)
-    if len(depois) < LINHAS_ESPERADAS:
-        erros.append(f"{len(depois)} linhas, mínimo {LINHAS_ESPERADAS}")
+    # Os controles da coleta rodam aqui sobre a view da branch, antes de valerem na main.
+    p, d = cfg["gcp"]["projeto"], cfg["gcp"]["dataset"]
+    controles = [(n, sql.format(p=p, d=d).replace(f"`{p}.{d}.{VIEW}`", VIEW)) for n, _, sql in CONTROLES if VIEW in sql]
+    for n, sql in controles:
+        script, _, _ = montar_script(cfg, so={"dim_paises", "v_frota_bandeira", VIEW}, final=sql + ";")
+        violacoes = list(consultar(bq, script).result())[0][0]
+        if violacoes:
+            erros.append(f"controle '{n}': {violacoes} violações")
     tabela = comparar(antes, depois)
     print("| País e ano | Nacional antes | Nacional | Estrangeira | Desconhecida | % antes | % |\n|---|---|---|---|---|---|---|")
     for t in tabela:
@@ -80,7 +88,8 @@ def main() -> int:
     for e in erros:
         print(f"::error title=reconciliação::{e}")
     if not erros:
-        print(f"::notice title=reconciliação::{len(depois)} linhas coerentes; 5 de 5 percentuais de 2026 iguais à Tabela II.5")
+        print(f"::notice title=reconciliação::{len(depois)} linhas coerentes; 65 de 65 combinações históricas; "
+              f"{len(controles)} controles sem violação; 5 de 5 percentuais de 2026 iguais à Tabela II.5")
     return 1 if erros else 0
 
 

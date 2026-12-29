@@ -70,7 +70,7 @@ def test_m04_dados_inalterados_nao_republicam_e_falha_preserva_publicacao(tmp_pa
 
     assert ex.publicar(tmp_path / "t1", exportar_para(tmp_path / "t1"), "2026-12-16") is True
     meta = json.loads((destino / "metadados.json").read_text(encoding="utf-8"))
-    assert ex.publicar(tmp_path / "t2", exportar_para(tmp_path / "t2"), "2026-12-17") is False
+    assert ex.publicar(tmp_path / "t2", exportar_para(tmp_path / "t2"), "2026-12-16") is False
     assert json.loads((destino / "metadados.json").read_text(encoding="utf-8")) == meta  # nada regravado
     assert ex.validar_publicado() == []
     # Adulteração detectada pelo hash.
@@ -490,11 +490,12 @@ def test_c2_mudanca_so_nas_fontes_atualiza_metadados_e_preserva_dados(tmp_path, 
     assert meta["fontes"] == novas and "fontes_atualizadas_em" in meta
     # Séries, hashes e dados da exportação original intactos.
     assert {k: v for k, v in antes.items() if k != "metadados.json"} == {k: v for k, v in depois.items() if k != "metadados.json"}
-    for campo in ("hash_dados", "arquivos", "atualizado_em", "ultima_coleta", "run_id", "git_commit"):
+    for campo in ("hash_dados", "arquivos", "atualizado_em", "run_id", "git_commit"):
         assert meta[campo] == meta_antes[campo], campo
+    assert meta["ultima_coleta"] == "2027-01-03"  # C12: a data acompanha a coleta
     assert ex.validar_publicado() == []
     # Idempotência: repetir sem mudança não regrava nada.
-    assert publicar("c", "2027-01-04") is False
+    assert publicar("c", "2027-01-03") is False
     assert ler() == depois
 
 
@@ -522,12 +523,23 @@ FONTE_2026 = {"BRA": (15333.338, 5112.445, 10220.893), "GBR": (61058.864, 7947.7
               "JPN": (243174.558, 43181.735, 199985.197)}
 
 
-def linhas_2026(pct=lambda t, n, e: e / t):
-    return [linha("bandeira_propriedade", pais_iso3=iso, ano=2026, propria_mil_tpb=t,
-                  propria_bandeira_nacional_mil_tpb=n, propria_bandeira_estrangeira_mil_tpb=e,
-                  propria_bandeira_desconhecida_mil_tpb=round(t - n - e, 3),
-                  pct_propria_sob_bandeira_estrangeira=round(pct(t, n, e), 6))
-            for iso, (t, n, e) in FONTE_2026.items()]
+def linhas_reais(pct=lambda t, n, e: e / t):
+    """As 65 observações com os valores publicados pela UNCTAD (tests/dados), no formato da exportação."""
+    saida = []
+    with open(RAIZ / "tests/dados/bandeira_propriedade_unctad.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            b, t, n, e = (float(r[c]) for c in ("bandeira_mil_tpb", "propria_mil_tpb", "nacional", "estrangeira"))
+            saida.append(linha("bandeira_propriedade", pais_iso3=r["pais_iso3"], ano=int(r["ano"]), bandeira_mil_tpb=b,
+                               propria_mil_tpb=t, propria_bandeira_nacional_mil_tpb=n,
+                               propria_bandeira_estrangeira_mil_tpb=e,
+                               propria_bandeira_desconhecida_mil_tpb=round(t - n - e, 3),
+                               bandeira_detalhada=True, razao_bandeira_propriedade=round(b / t, 6),
+                               pct_propria_sob_bandeira_estrangeira=round(pct(t, n, e), 6)))
+    return saida
+
+
+def erros_bp(linhas):
+    return ex.validar_coerencia("bandeira_propriedade", linhas)
 
 
 def test_bp01_view_le_os_codigos_oficiais_da_unctad():
@@ -540,24 +552,86 @@ def test_bp01_view_le_os_codigos_oficiais_da_unctad():
 
 def test_bp02_percentuais_reproduzem_a_tabela_ii5_e_as_formulas_erradas_nao():
     import reconciliar_bandeira as rb
-    assert rb.divergencias_oficiais(linhas_2026()) == []
-    assert ex.validar_coerencia("bandeira_propriedade", linhas_2026()) == []
+    reais = linhas_reais()
+    assert len(reais) == 65 and erros_bp(reais) == [] and ex.validar_conjunto("bandeira_propriedade", reais) == []
+    assert {r["pais_iso3"]: (r["propria_mil_tpb"], r["propria_bandeira_nacional_mil_tpb"],
+                             r["propria_bandeira_estrangeira_mil_tpb"]) for r in reais if r["ano"] == 2026} == FONTE_2026
+    assert rb.divergencias_oficiais(reais) == []
     # Fórmula antiga (desconhecida contada como estrangeira) e base só de bandeira conhecida.
     for errada in (lambda t, n, e: 1 - n / t, lambda t, n, e: e / (n + e)):
-        assert len(rb.divergencias_oficiais(linhas_2026(errada))) == 3
-        assert ex.validar_coerencia("bandeira_propriedade", linhas_2026(errada))
+        assert len(rb.divergencias_oficiais(linhas_reais(errada))) == 3
+        assert erros_bp(linhas_reais(errada))
     assert len(rb.divergencias_oficiais([])) == 5
 
 
-def test_bp03_parcela_vazia_ou_que_nao_fecha_impede_a_exportacao():
-    for campo, valor in (("propria_bandeira_nacional_mil_tpb", None), ("propria_bandeira_estrangeira_mil_tpb", 1.0),
-                         ("propria_bandeira_desconhecida_mil_tpb", -5.0)):
-        linhas = linhas_2026()
-        linhas[0][campo] = valor
-        assert ex.validar_coerencia("bandeira_propriedade", linhas), campo
-    # Ano com frota por bandeira já publicada e propriedade ainda não: ausência legítima.
-    assert ex.validar_coerencia("bandeira_propriedade", [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]) == []
-    assert "or validar_coerencia(nome, linhas)" in (RAIZ / "coleta/exportar_site.py").read_text(encoding="utf-8")
+def test_bp03_c11_qualquer_perda_na_cobertura_historica_impede_a_exportacao():
+    assert len(ex.COBERTURA_PAINEL_2) == 65 and ex.CONJUNTOS["bandeira_propriedade"][4] == 65
+    for i in range(65):  # perda de qualquer uma das linhas
+        reais = linhas_reais()
+        r = reais.pop(i)
+        assert erros_bp(reais) == [f"bandeira_propriedade: falta {r['pais_iso3']} {r['ano']}"]
+    # Perda compensada por ano novo: a contagem continua 65, e a trava pega mesmo assim.
+    reais = linhas_reais()[1:] + [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]
+    assert ex.validar_conjunto("bandeira_propriedade", reais) == [] and len(erros_bp(reais)) == 1
+    assert any("duplicada" in e for e in erros_bp(linhas_reais() + linhas_reais()[:1]))
+
+
+@pytest.mark.parametrize("mudanca", [
+    {"propria_mil_tpb": None},
+    {"bandeira_mil_tpb": None},
+    {"propria_bandeira_nacional_mil_tpb": None},
+    {"propria_bandeira_estrangeira_mil_tpb": None},
+    {"propria_bandeira_desconhecida_mil_tpb": None},
+    {"pct_propria_sob_bandeira_estrangeira": None},
+    # Frota própria inteira perdida: era o caso ignorado antes da C11.
+    {"propria_mil_tpb": None, "propria_bandeira_nacional_mil_tpb": None, "propria_bandeira_estrangeira_mil_tpb": None,
+     "propria_bandeira_desconhecida_mil_tpb": None, "pct_propria_sob_bandeira_estrangeira": None},
+    {"propria_mil_tpb": 0.0},
+    # Parcelas negativas que ainda somam o total.
+    {"propria_mil_tpb": 100.0, "propria_bandeira_nacional_mil_tpb": -10.0, "propria_bandeira_estrangeira_mil_tpb": 100.0,
+     "propria_bandeira_desconhecida_mil_tpb": 10.0, "pct_propria_sob_bandeira_estrangeira": 1.0},
+    {"propria_mil_tpb": 100.0, "propria_bandeira_nacional_mil_tpb": 10.0, "propria_bandeira_estrangeira_mil_tpb": 110.0,
+     "propria_bandeira_desconhecida_mil_tpb": -20.0, "pct_propria_sob_bandeira_estrangeira": 1.1},
+    {"pct_propria_sob_bandeira_estrangeira": 1.2},
+    {"pct_propria_sob_bandeira_estrangeira": -0.1},
+])
+def test_bp03b_c11_valor_ausente_ou_invalido_impede_a_exportacao(mudanca):
+    reais = linhas_reais()
+    reais[0].update(mudanca)
+    assert len(erros_bp(reais)) == 1
+
+
+def test_bp03c_c11_anos_novos_entram_sem_afrouxar_o_historico():
+    nova = dict(linhas_reais()[12], ano=2027)
+    so_bandeira = linha("bandeira_propriedade", pais_iso3="BRA", ano=2027, bandeira_mil_tpb=6500.0)
+    assert erros_bp(linhas_reais() + [nova]) == [] and erros_bp(linhas_reais() + [so_bandeira]) == []
+    assert len(erros_bp(linhas_reais() + [dict(nova, propria_bandeira_nacional_mil_tpb=None)])) == 1
+
+
+def test_bp03d_c11_exportacao_incompleta_mantem_a_publicacao(tmp_path, monkeypatch):
+    """Percorre o main(): uma linha a menos na consulta e nada é gravado em site/dados."""
+    import comum
+    destino = tmp_path / "dados"
+    monkeypatch.setattr(ex, "DESTINO", destino)
+    monkeypatch.setattr(ex, "CONJUNTOS", {"bandeira_propriedade": ex.CONJUNTOS["bandeira_propriedade"]})
+    monkeypatch.setattr(comum, "_bq", lambda cfg: None)
+    dados = {"linhas": linhas_reais()}
+
+    class R:
+        def __init__(self, linhas):
+            self.linhas = linhas
+
+        def result(self):
+            return self.linhas
+
+    coletas = [{"fonte": "unctad", "e": "2026-12-16T19:03:38+00:00"}]
+    monkeypatch.setattr(ex, "consultar", lambda bq, sql: R(coletas if "manifesto" in sql else dados["linhas"]))
+    assert ex.main([]) == 0
+    antes = {p.name: p.read_bytes() for p in destino.iterdir()}
+    assert ex.validar_publicado() == []
+    dados["linhas"] = linhas_reais()[1:] + [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]
+    assert ex.main([]) == 1
+    assert {p.name: p.read_bytes() for p in destino.iterdir()} == antes
 
 
 def test_bp04_views_sao_recriadas_antes_da_exportacao():
@@ -603,3 +677,34 @@ def test_bp08_reconciliacao_so_le_e_usa_tabelas_temporarias():
     assert definidas == ["dim_paises", "v_frota_bandeira", "v_bandeira_vs_propriedade"]
     assert script.endswith("SELECT 1;") and "COUNT(*) AS linhas" not in script
     assert not re.search(r"CREATE (?!TEMP TABLE)|INSERT|DELETE|DROP|MERGE", script)
+
+
+def test_bp09_c12_data_de_coleta_avanca_com_valores_identicos(tmp_path, monkeypatch):
+    destino = tmp_path / "dados"
+    monkeypatch.setattr(ex, "DESTINO", destino)
+
+    def publicar(n, coletas):
+        d = tmp_path / n
+        d.mkdir()
+        arquivos = {"bandeira_propriedade": ex.gravar(d, "bandeira_propriedade", linhas_reais())}
+        return ex.publicar(d, arquivos, max(coletas.values()), coletas)
+
+    def ler():
+        return {p.name: p.read_bytes() for p in destino.iterdir()}
+
+    dezembro = {"unctad": "2026-12-16T19:03:38+00:00", "wdi": "2026-12-16T15:52:26+00:00"}
+    janeiro = {"unctad": "2027-01-03T06:17:40+00:00", "wdi": "2027-01-03T06:17:40+00:00"}
+    assert publicar("a", dezembro) is True
+    antes = ler()
+    assert publicar("b", janeiro) is True
+    depois = ler()
+    m0, m1 = json.loads(antes.pop("metadados.json")), json.loads(depois["metadados.json"])
+    assert m1["coleta_por_fonte"] == janeiro and m1["ultima_coleta"] == janeiro["wdi"]
+    # Só as datas de coleta mudam: séries, hashes e dados da exportação ficam iguais.
+    assert {k for k in m1 if m1[k] != m0.get(k)} == {"coleta_por_fonte", "ultima_coleta"}
+    assert antes == {k: v for k, v in depois.items() if k != "metadados.json"} and ex.validar_publicado() == []
+    # Uma só fonte recoletada também atualiza; repetir sem mudança não grava nada.
+    assert publicar("c", {**janeiro, "wdi": "2027-02-03T06:17:40+00:00"}) is True
+    final = ler()
+    assert publicar("d", {**janeiro, "wdi": "2027-02-03T06:17:40+00:00"}) is False
+    assert ler() == final

@@ -101,7 +101,7 @@
         <tr><td>propria_mil_tpb</td><td>Frota de propriedade efetiva do país, sob qualquer bandeira: conta o país onde fica a empresa com a principal responsabilidade comercial pelo navio (definição da UNCTAD)</td><td>mil TPB</td></tr>
         <tr><td>propria_bandeira_nacional_mil_tpb</td><td>Parte da frota própria registrada sob a bandeira nacional (código C00001 da UNCTAD, "National flag")</td><td>mil TPB</td></tr>
         <tr><td>propria_bandeira_estrangeira_mil_tpb</td><td>Parte da frota própria registrada sob outras bandeiras (código 0000u, "Foreign flag")</td><td>mil TPB</td></tr>
-        <tr><td>propria_bandeira_desconhecida_mil_tpb</td><td>Total menos as parcelas nacional e estrangeira; a UNCTAD não publica código próprio para ela</td><td>mil TPB</td></tr>
+        <tr><td>propria_bandeira_desconhecida_mil_tpb</td><td>Valor calculado por diferença: total menos as parcelas nacional e estrangeira. A UNCTAD não publica código próprio para ela</td><td>mil TPB</td></tr>
         <tr><td>bandeira_detalhada</td><td>Verdadeiro quando a parcela sob bandeira nacional está disponível</td><td>—</td></tr>
         <tr><td>razao_bandeira_propriedade</td><td>Frota sob bandeira (navios de 100 GT ou mais) dividida pela frota própria (1.000 GT ou mais); indicador indireto, não participação</td><td>razão</td></tr>
         <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Parcela estrangeira dividida pelo total da frota própria; a tonelagem de bandeira desconhecida entra só no total. Vem da própria tabela de propriedade, nunca inferida como complemento da razão entre as frotas</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
@@ -158,7 +158,7 @@
     <p>Os dados do Estatístico Aquaviário da ANTAQ permitiriam medir a participação da cabotagem e do longo curso na movimentação brasileira. Desde 16/12/2026, o servidor de download (web3.antaq.gov.br) não tem resolução de DNS a partir do ambiente de coleta. A fonte está desativada até que haja um endereço oficial de download. Nenhum painel usa dados da ANTAQ.</p>
 
     <h2 id="proveniencia">Proveniência e atualização</h2>
-    <p>A coleta roda no GitHub Actions no dia 3 de cada mês e pode ser acionada manualmente. Depois de uma coleta bem-sucedida, os agregados do site são exportados de novo; se nada mudou, nada é republicado. Se mudarem só as informações das fontes, como uma licença, apenas os metadados são atualizados.</p>
+    <p>A coleta roda no GitHub Actions no dia 3 de cada mês e pode ser acionada manualmente. Depois de uma coleta bem-sucedida, os agregados do site são exportados de novo; se os valores não mudaram, as séries não são republicadas. Nesse caso, só os metadados são atualizados, com a data da nova coleta e eventuais mudanças nas informações das fontes, como uma licença.</p>
     <p>Cada coleta gera um manifesto com endereço, data, hash SHA-256, licença e estado de cada arquivo. Os manifestos, os relatórios técnicos e o código estão no repositório:</p>
     <ul>
       <li><a href="https://github.com/Hubstry-DeepTech/poder-maritimo-brasil">Repositório</a></li>

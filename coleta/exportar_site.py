@@ -4,7 +4,7 @@
 - Grava JSON e CSV num diretório temporário e valida antes de publicar.
 - Só copia para site/dados/ se todos os conjuntos passarem na validação E o conteúdo
   tiver mudado (hash dos dados): evita exportações duplicadas. Se só as informações das
-  fontes mudarem (licença, por exemplo), regrava apenas o metadados.json.
+  fontes mudarem (licença ou data de coleta, por exemplo), regrava apenas o metadados.json.
 - A cópia local é sequencial, não atômica. A integridade da publicação vem da ordem do
   workflow: o commit em site/dados/ e a implantação no Pages só rodam se todas as
   etapas anteriores (exportação, validação dos hashes, testes) tiverem sucesso.
@@ -41,7 +41,7 @@ CONJUNTOS = {
                               "propria_bandeira_nacional_mil_tpb", "propria_bandeira_estrangeira_mil_tpb",
                               "propria_bandeira_desconhecida_mil_tpb", "bandeira_detalhada",
                               "razao_bandeira_propriedade", "pct_propria_sob_bandeira_estrangeira"],
-                             "pais_iso3, ano", None, 50),
+                             "pais_iso3, ano", None, 65),
     "poder_naval": ("v_poder_naval",
                     ["pais_iso3", "pais", "ano", "tonelagem_total", "participacao_tonelagem_mundial",
                      "navy_strength", "navios_total", "porta_avioes", "encouracados",
@@ -118,28 +118,46 @@ def validar_conjunto(nome: str, linhas: list[dict]) -> list[str]:
     return erros
 
 
-def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
-    """Confere a aritmética do conjunto contra as parcelas da própria fonte (vazia = coerente).
+# Painel 2: combinações país-ano que a fonte já publicou e que nenhuma exportação pode perder.
+# Anos novos entram sem estar aqui; ao fim de cada ano, o limite pode avançar.
+COBERTURA_PAINEL_2 = {(iso, ano) for iso in ("BRA", "GBR", "USA", "JPN", "CHN") for ano in range(2014, 2027)}
+PRECISAO_TPB = 0.01  # a fonte publica 3 casas; folga para o arredondamento das parcelas
 
-    Painel 2: onde há frota própria, as parcelas nacional e estrangeira têm de existir, as três
-    parcelas somam o total, a desconhecida não é negativa e o percentual é estrangeira / total.
+
+def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
+    """Confere cobertura e aritmética do conjunto (lista vazia = coerente).
+
+    Painel 2: as 65 combinações históricas têm de existir, sem repetição e com frota por
+    bandeira, total e parcelas preenchidos. Em qualquer ano, as parcelas não são negativas e
+    somam o total, e o percentual é estrangeira / total, entre 0 e 1. Num ano novo, a frota
+    própria pode faltar inteira (a UNCTAD publica as duas tabelas em datas diferentes).
     """
     if nome != "bandeira_propriedade":
         return []
-    erros = []
+    chaves = [(r["pais_iso3"], r["ano"]) for r in linhas]
+    erros = [f"{nome}: falta {iso} {ano}" for iso, ano in sorted(COBERTURA_PAINEL_2 - set(chaves))]
+    if len(chaves) != len(set(chaves)):
+        erros.append(f"{nome}: chave (país, ano) duplicada")
     for r in linhas:
-        total = r["propria_mil_tpb"]
-        if total is None:
-            continue
-        partes = [r[f"propria_bandeira_{c}_mil_tpb"] for c in ("nacional", "estrangeira", "desconhecida")]
-        pct = r["pct_propria_sob_bandeira_estrangeira"]
         quem = f"{nome}: {r['pais_iso3']} {r['ano']}"
-        if None in partes or pct is None:
-            erros.append(f"{quem} sem parcela nacional, estrangeira ou percentual")
-        elif abs(sum(partes) - total) > 0.01 or partes[2] < -0.01:
+        historica = (r["pais_iso3"], r["ano"]) in COBERTURA_PAINEL_2
+        total = r["propria_mil_tpb"]
+        nacional, estrangeira, desconhecida = partes = [
+            r[f"propria_bandeira_{c}_mil_tpb"] for c in ("nacional", "estrangeira", "desconhecida")]
+        pct = r["pct_propria_sob_bandeira_estrangeira"]
+        propria = [total, *partes, pct]
+        if historica and r["bandeira_mil_tpb"] is None:
+            erros.append(f"{quem}: frota por bandeira ausente")
+        if not historica and all(v is None for v in propria):
+            continue
+        if None in propria:
+            erros.append(f"{quem}: total, parcela ou percentual ausente")
+        elif total <= 0 or nacional < 0 or estrangeira < 0 or desconhecida < -PRECISAO_TPB:
+            erros.append(f"{quem}: total ou parcela com valor inválido")
+        elif abs(sum(partes) - total) > PRECISAO_TPB:
             erros.append(f"{quem}: parcelas não fecham com o total")
-        elif total and abs(pct - partes[1] / total) > 1e-5:
-            erros.append(f"{quem}: percentual difere de estrangeira / total")
+        elif not 0 <= pct <= 1 or abs(pct - estrangeira / total) > 1e-5:
+            erros.append(f"{quem}: percentual fora de 0 a 1 ou diferente de estrangeira / total")
     return erros
 
 
@@ -166,12 +184,14 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None,
     """Atualiza site/dados se algo mudou. Devolve True se gravou.
 
     - Dados novos: substitui os conjuntos e os metadados.
-    - Dados iguais, informações das fontes novas (licença, nome, aviso): regrava só o
-      metadados.json. Séries, hashes, data e execução da exportação dos dados ficam como estão.
+    - Dados iguais, informações das fontes novas (licença, nome, aviso) ou coleta mais recente:
+      regrava só o metadados.json. Séries, hashes, data e execução da exportação dos dados
+      ficam como estão.
     - Nada mudou: não grava nada.
     """
     meta_atual = DESTINO / "metadados.json"
     novo_hash = hash_dados(arquivos)
+    coletas = {"ultima_coleta": ultima_coleta, "coleta_por_fonte": coleta_por_fonte or {}}
     if meta_atual.exists():
         try:
             atual = json.loads(meta_atual.read_text(encoding="utf-8"))
@@ -179,17 +199,19 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None,
             atual = {}
         if atual.get("hash_dados") == novo_hash:
             informacoes = {"fontes": FONTES, "antaq": AVISO_ANTAQ}
-            if all(atual.get(k) == v for k, v in informacoes.items()):
-                log.info("dados e fontes inalterados (hash %s): nada a publicar", novo_hash[:12])
+            fontes_iguais = all(atual.get(k) == v for k, v in informacoes.items())
+            if fontes_iguais and all(atual.get(k) == v for k, v in coletas.items()):
+                log.info("dados, fontes e coletas inalterados (hash %s): nada a publicar", novo_hash[:12])
                 return False
-            atual.update(informacoes, fontes_atualizadas_em=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+            atual.update(coletas)
+            if not fontes_iguais:
+                atual.update(informacoes, fontes_atualizadas_em=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
             meta_atual.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding="utf-8")
-            log.info("dados inalterados (hash %s); informações das fontes atualizadas", novo_hash[:12])
+            log.info("dados inalterados (hash %s); informações das fontes ou datas de coleta atualizadas", novo_hash[:12])
             return True
     meta = {
         "atualizado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "ultima_coleta": ultima_coleta,
-        "coleta_por_fonte": coleta_por_fonte or {},
+        **coletas,
         "run_id": RUN_ID,
         "git_commit": GIT_SHA,
         "hash_dados": novo_hash,
