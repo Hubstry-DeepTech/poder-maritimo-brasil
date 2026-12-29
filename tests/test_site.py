@@ -538,6 +538,12 @@ def linhas_reais(pct=lambda t, n, e: e / t):
     return saida
 
 
+def ano_novo_so_bandeira(**valores):
+    """Ano novo em que a UNCTAD só publicou a frota por bandeira."""
+    return linha("bandeira_propriedade", **{"pais_iso3": "BRA", "ano": 2027, "bandeira_mil_tpb": 6500.0,
+                                            "bandeira_detalhada": False, **valores})
+
+
 def erros_bp(linhas):
     return ex.validar_coerencia("bandeira_propriedade", linhas)
 
@@ -571,7 +577,7 @@ def test_bp03_c11_qualquer_perda_na_cobertura_historica_impede_a_exportacao():
         r = reais.pop(i)
         assert erros_bp(reais) == [f"bandeira_propriedade: falta {r['pais_iso3']} {r['ano']}"]
     # Perda compensada por ano novo: a contagem continua 65, e a trava pega mesmo assim.
-    reais = linhas_reais()[1:] + [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]
+    reais = linhas_reais()[1:] + [ano_novo_so_bandeira()]
     assert ex.validar_conjunto("bandeira_propriedade", reais) == [] and len(erros_bp(reais)) == 1
     assert any("duplicada" in e for e in erros_bp(linhas_reais() + linhas_reais()[:1]))
 
@@ -598,14 +604,16 @@ def test_bp03_c11_qualquer_perda_na_cobertura_historica_impede_a_exportacao():
 def test_bp03b_c11_valor_ausente_ou_invalido_impede_a_exportacao(mudanca):
     reais = linhas_reais()
     reais[0].update(mudanca)
-    assert len(erros_bp(reais)) == 1
+    erros = erros_bp(reais)
+    assert erros and all("BRA 2014" in e for e in erros)
 
 
 def test_bp03c_c11_anos_novos_entram_sem_afrouxar_o_historico():
     nova = dict(linhas_reais()[12], ano=2027)
-    so_bandeira = linha("bandeira_propriedade", pais_iso3="BRA", ano=2027, bandeira_mil_tpb=6500.0)
-    assert erros_bp(linhas_reais() + [nova]) == [] and erros_bp(linhas_reais() + [so_bandeira]) == []
-    assert len(erros_bp(linhas_reais() + [dict(nova, propria_bandeira_nacional_mil_tpb=None)])) == 1
+    so_propriedade = dict(nova, bandeira_mil_tpb=None, razao_bandeira_propriedade=None)
+    for legitima in (nova, so_propriedade, ano_novo_so_bandeira()):
+        assert erros_bp(linhas_reais() + [legitima]) == []
+    assert erros_bp(linhas_reais() + [dict(nova, propria_bandeira_nacional_mil_tpb=None)])
 
 
 def test_bp03d_c11_exportacao_incompleta_mantem_a_publicacao(tmp_path, monkeypatch):
@@ -629,7 +637,7 @@ def test_bp03d_c11_exportacao_incompleta_mantem_a_publicacao(tmp_path, monkeypat
     assert ex.main([]) == 0
     antes = {p.name: p.read_bytes() for p in destino.iterdir()}
     assert ex.validar_publicado() == []
-    dados["linhas"] = linhas_reais()[1:] + [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]
+    dados["linhas"] = linhas_reais()[1:] + [ano_novo_so_bandeira()]
     assert ex.main([]) == 1
     assert {p.name: p.read_bytes() for p in destino.iterdir()} == antes
 
@@ -708,3 +716,190 @@ def test_bp09_c12_data_de_coleta_avanca_com_valores_identicos(tmp_path, monkeypa
     final = ler()
     assert publicar("d", {**janeiro, "wdi": "2027-02-03T06:17:40+00:00"}) is False
     assert ler() == final
+
+
+# ------------------------------------------------ PMB-PUBLICACAO-COORDENADA-01
+
+GRAVAR = RAIZ / ".github/scripts/gravar_main.sh"
+
+
+def workflow(nome):
+    import yaml
+    dados = yaml.safe_load((RAIZ / ".github/workflows" / nome).read_text(encoding="utf-8"))
+    return dados, dados.get("on", dados.get(True))  # YAML 1.1 lê a chave "on" como True
+
+
+def test_pc01_c13_um_merge_aciona_um_so_workflow_que_recria_views_e_grava():
+    gravadores = []
+    for wf in (RAIZ / ".github/workflows").glob("*.yml"):
+        dados, gatilhos = workflow(wf.name)
+        texto = wf.read_text(encoding="utf-8")
+        assert "git push" not in texto, f"{wf.name}: gravação fora do gravar_main.sh"
+        for job in dados["jobs"].values():
+            for passo in job.get("steps", []):
+                if "gravar_main.sh" in str(passo.get("run", "")):
+                    assert "refs/heads/main" in str(passo.get("if", "")), wf.name
+        if "push" in gatilhos and "gravar_main.sh" in texto:
+            gravadores.append(wf.name)
+        if "push" in gatilhos and "executar.py --so-views" in texto:
+            assert wf.name == "site.yml"
+    # diagnostico.yml só reage a mudanças em diagnostico/ e não toca nas views nem no site.
+    assert sorted(gravadores) == ["diagnostico.yml", "site.yml"]
+    assert workflow("diagnostico.yml")[1]["push"]["paths"] == ["diagnostico/**", ".github/workflows/diagnostico.yml"]
+    assert "sql/**" in workflow("site.yml")[1]["push"]["paths"]
+
+
+def test_pc02_c14_coleta_agendada_e_execucoes_manuais_preservadas():
+    dados, gatilhos = workflow("coleta.yml")
+    assert gatilhos["schedule"] == [{"cron": "17 6 3 * *"}] and "fontes" in gatilhos["workflow_dispatch"]["inputs"]
+    assert "push" not in gatilhos
+    site = dados["jobs"]["site"]
+    assert site["needs"] == "coleta" and site["uses"] == "./.github/workflows/site.yml"
+    assert site["if"] == "success() && github.ref == 'refs/heads/main'"
+    assert "workflow_call" in workflow("site.yml")[1]
+    # Grupos diferentes: um workflow chamado não pode esperar pelo grupo de quem o chamou.
+    assert dados["concurrency"]["group"] == "coleta" != workflow("site.yml")[0]["concurrency"]["group"]
+    for nome in ("views.yml", "site.yml", "diagnostico.yml"):
+        assert "workflow_dispatch" in workflow(nome)[1], nome
+    passos = dados["jobs"]["coleta"]["steps"]
+    ordem = ["teste_imutabilidade.py", "python executar.py", "diagnostico.py", "gravar_main.sh"]
+    indices = [next(i for i, p in enumerate(passos) if t in str(p.get("run", ""))) for t in ordem]
+    assert indices == sorted(indices)
+
+
+def test_pc03_c17_pages_so_publica_se_a_gravacao_der_certo():
+    jobs = workflow("site.yml")[0]["jobs"]
+    assert jobs["publicar"]["needs"] == "exportar" and "always" not in jobs["publicar"]["if"]
+    passos = jobs["exportar"]["steps"]
+    gravar = [p for p in passos if "gravar_main.sh" in str(p.get("run", ""))]
+    assert "site/dados" in gravar[0]["run"] and "failure()" not in gravar[0]["if"]
+    # Quando algo falha antes, só o manifesto é gravado; os dados do site, nunca.
+    assert "failure()" in gravar[1]["if"] and "site/dados" not in gravar[1]["run"]
+    assert not any(p.get("continue-on-error") for p in passos)
+
+
+@pytest.fixture
+def repositorios(tmp_path):
+    """Uma main remota e dois clones rasos, como os dos executores do GitHub."""
+    import shutil
+    import subprocess
+    if not (shutil.which("git") and shutil.which("bash")):
+        pytest.skip("git ou bash indisponível")
+
+    def git(pasta, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=pasta,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    origem, semente = tmp_path / "origem.git", tmp_path / "semente"
+    git(tmp_path, "init", "-q", "--bare", "--initial-branch=main", str(origem))
+    git(tmp_path, "clone", "-q", str(origem), str(semente))
+    git(semente, "checkout", "-q", "-B", "main")
+    (semente / "site/dados").mkdir(parents=True)
+    (semente / "manifestos").mkdir()
+    (semente / "site/dados/a.json").write_text("antigo")
+    (semente / "manifestos/0.jsonl").write_text("0")
+    git(semente, "add", ".")
+    git(semente, "commit", "-q", "-m", "inicio")
+    git(semente, "push", "-q", "origin", "main")
+    for nome in ("um", "dois"):
+        git(tmp_path, "clone", "-q", "--depth", "1", origem.as_uri(), nome)
+
+    def gravar(nome, *caminhos, ref="refs/heads/main", **ambiente):
+        import os
+        return subprocess.run(["bash", str(GRAVAR), f"grava {nome}", *caminhos], cwd=tmp_path / nome,
+                              capture_output=True, text=True,
+                              env={**os.environ, "GITHUB_REF": ref, "ESPERA": "0", **ambiente})
+
+    return {"git": git, "origem": origem, "um": tmp_path / "um", "dois": tmp_path / "dois", "gravar": gravar,
+            "ler": lambda arq: git(origem, "show", f"main:{arq}"), "log": lambda: git(origem, "log", "--format=%s", "main")}
+
+
+def recusar_pushes(r, vezes):
+    """O servidor recusa os primeiros pushes, como quando outra gravação chega antes."""
+    gancho = r["origem"] / "hooks/pre-receive"
+    gancho.write_text(f'#!/bin/sh\nn=$(cat n 2>/dev/null || echo 0); echo $((n+1)) > n; [ "$n" -ge {vezes} ]\n')
+    gancho.chmod(0o755)
+
+
+def test_pc04_c17_gravacoes_simultaneas_ficam_as_duas(repositorios):
+    r = repositorios
+    (r["um"] / "manifestos/1.jsonl").write_text("1")
+    (r["dois"] / "site/dados/a.json").write_text("novo")
+    assert r["gravar"]("um", "manifestos").returncode == 0
+    assert r["gravar"]("dois", "site/dados", "manifestos").returncode == 0  # a main avançou depois do clone
+    assert r["ler"]("manifestos/1.jsonl") == "1" and r["ler"]("site/dados/a.json") == "novo"
+    # Sem mudança: sucesso, sem commit novo.
+    antes = r["log"]()
+    assert "nada a gravar" in r["gravar"]("dois", "site/dados", "inexistente").stdout and r["log"]() == antes
+
+
+def test_pc05_c17_push_recusado_se_recupera(repositorios):
+    r = repositorios
+    recusar_pushes(r, 2)
+    (r["um"] / "site/dados/a.json").write_text("novo")
+    s = r["gravar"]("um", "site/dados")
+    assert s.returncode == 0 and "tentativa 3" in s.stdout and s.stdout.count("gravação recusada") == 2
+    assert r["ler"]("site/dados/a.json") == "novo" and r["log"]().count("grava um") == 1
+
+
+def test_pc06_c17_recusa_persistente_falha_e_preserva_a_publicacao(repositorios):
+    r = repositorios
+    recusar_pushes(r, 5)
+    antes = r["log"]()
+    (r["um"] / "site/dados/a.json").write_text("novo")
+    (r["um"] / "manifestos/1.jsonl").write_text("1")
+    assert r["gravar"]("um", "site/dados", "manifestos").returncode == 1
+    assert r["log"]() == antes and r["ler"]("site/dados/a.json") == "antigo"
+    # Etapa seguinte do site.yml: grava só o manifesto; os dados recusados não vão junto.
+    assert r["gravar"]("um", "manifestos").returncode == 0
+    assert r["ler"]("manifestos/1.jsonl") == "1" and r["ler"]("site/dados/a.json") == "antigo"
+
+
+def test_pc07_c17_conflito_falha_sem_sobrescrever_e_fora_da_main_nao_grava(repositorios):
+    r = repositorios
+    (r["um"] / "site/dados/a.json").write_text("do um")
+    (r["dois"] / "site/dados/a.json").write_text("do dois")
+    assert r["gravar"]("um", "site/dados").returncode == 0
+    s = r["gravar"]("dois", "site/dados")
+    assert s.returncode == 1 and "conflito" in s.stdout and r["ler"]("site/dados/a.json") == "do um"
+    assert not (r["dois"] / ".git/rebase-merge").exists()
+    (r["um"] / "manifestos/2.jsonl").write_text("2")
+    assert r["gravar"]("um", "manifestos", ref="refs/heads/outra").returncode == 2
+    assert r["log"]().count("grava") == 1
+
+
+@pytest.mark.parametrize("mudanca", [
+    {"bandeira_mil_tpb": None},  # ano novo sem nenhum valor
+    {"bandeira_mil_tpb": 0.0},
+    {"bandeira_mil_tpb": -1.0},
+    {"bandeira_mil_tpb": float("inf")},
+    {"bandeira_detalhada": True},
+    {"razao_bandeira_propriedade": 0.5},
+    {"propria_bandeira_nacional_mil_tpb": 10.0},
+])
+def test_pc08_c15_ano_novo_vazio_ou_invalido_impede_a_exportacao(mudanca):
+    assert erros_bp(linhas_reais() + [ano_novo_so_bandeira()]) == []
+    erros = erros_bp(linhas_reais() + [ano_novo_so_bandeira(**mudanca)])
+    assert erros and all("BRA 2027" in e for e in erros)
+
+
+@pytest.mark.parametrize("mudanca", [{"bandeira_mil_tpb": 0.0}, {"razao_bandeira_propriedade": 0.9},
+                                     {"razao_bandeira_propriedade": None}, {"bandeira_detalhada": False}])
+def test_pc09_c15_campos_derivados_do_historico_conferem(mudanca):
+    reais = linhas_reais()
+    reais[0].update(mudanca)
+    assert erros_bp(reais)
+
+
+def test_pc10_c15_view_nao_cria_linha_sem_valor():
+    sql = (RAIZ / "sql/06_bandeira_vs_propriedade.sql").read_text(encoding="utf-8")
+    assert re.search(r"AND COALESCE\(b\.bandeira_mil_tpb, o\.propria_mil_tpb,.*?\) IS NOT NULL;", sql, re.S)
+
+
+def test_pc11_c16_territorios_com_fonte_oficial():
+    js, met = SCRIPTS["app.js"], PAGINAS["metodologia.html"]
+    trecho = met[met.index("Territórios no painel 2"):met.index("Correção no painel 2")]
+    for termo in ("reportInfo/US.FleetBeneficialOwners", "reportInfo/US.MerchantFleet", "Porto Rico (desde 2021)",
+                  "Ilhas Virgens Americanas (desde 2017)", "não tem linha para Guernsey nem Jersey"):
+        assert termo in trecho, termo
+    assert "não tem linha para Guernsey nem Jersey" in js and "os conta em separado" in js

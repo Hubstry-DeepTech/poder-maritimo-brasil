@@ -13,8 +13,9 @@
 -- denominador): é a conta que reproduz a Tabela II.5 do Review of Maritime Transport 2026,
 -- embora a nota da tabela diga que o percentual considera só navios de bandeira conhecida.
 -- Território: na tabela de propriedade, a bandeira nacional do Reino Unido inclui Ilha de
--- Man, Guernsey e Jersey, e a dos EUA, Porto Rico e Ilhas Virgens; US.MerchantFleet traz
--- territórios como a Ilha de Man em linhas próprias.
+-- Man, Guernsey e Jersey, e a dos EUA, Porto Rico e Ilhas Virgens. US.MerchantFleet traz em
+-- linhas próprias a Ilha de Man (833), Porto Rico (630, desde 2021) e as Ilhas Virgens
+-- Americanas (850, desde 2017), e não tem linha para Guernsey nem Jersey.
 -- razao_bandeira_propriedade compara duas frotas diferentes (a de bandeira pode
 -- incluir navios de donos estrangeiros); é indicador indireto, não participação.
 CREATE OR REPLACE VIEW `${projeto}.${dataset}.v_bandeira_vs_propriedade` AS
@@ -53,4 +54,7 @@ SELECT
 FROM dono AS o
 FULL OUTER JOIN bandeira AS b ON b.pais_iso3 = o.pais_iso3 AND b.ano = o.ano
 JOIN `${projeto}.${dataset}.dim_paises` AS p ON p.iso3 = COALESCE(o.pais_iso3, b.pais_iso3)
-WHERE COALESCE(b.ano, o.ano) >= 2014;
+WHERE COALESCE(b.ano, o.ano) >= 2014
+  -- Ano aberto pela fonte ainda sem nenhum valor ("Not applicable") não vira linha vazia.
+  AND COALESCE(b.bandeira_mil_tpb, o.propria_mil_tpb,
+               o.propria_bandeira_nacional_mil_tpb, o.propria_bandeira_estrangeira_mil_tpb) IS NOT NULL;

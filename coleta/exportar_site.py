@@ -20,6 +20,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -129,8 +130,9 @@ def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
 
     Painel 2: as 65 combinações históricas têm de existir, sem repetição e com frota por
     bandeira, total e parcelas preenchidos. Em qualquer ano, as parcelas não são negativas e
-    somam o total, e o percentual é estrangeira / total, entre 0 e 1. Num ano novo, a frota
-    própria pode faltar inteira (a UNCTAD publica as duas tabelas em datas diferentes).
+    somam o total, e o percentual é estrangeira / total, entre 0 e 1. Num ano novo, uma das
+    duas frotas pode faltar inteira (a UNCTAD publica as tabelas em datas diferentes), nunca
+    as duas. bandeira_detalhada e a razão têm de corresponder aos valores da linha.
     """
     if nome != "bandeira_propriedade":
         return []
@@ -146,9 +148,23 @@ def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
             r[f"propria_bandeira_{c}_mil_tpb"] for c in ("nacional", "estrangeira", "desconhecida")]
         pct = r["pct_propria_sob_bandeira_estrangeira"]
         propria = [total, *partes, pct]
-        if historica and r["bandeira_mil_tpb"] is None:
-            erros.append(f"{quem}: frota por bandeira ausente")
+        bandeira, razao = r["bandeira_mil_tpb"], r["razao_bandeira_propriedade"]
+        if any(v is not None and not math.isfinite(v) for v in [*propria, bandeira, razao]):
+            erros.append(f"{quem}: valor não finito")
+            continue
+        if bandeira is None:
+            if historica:
+                erros.append(f"{quem}: frota por bandeira ausente")
+        elif bandeira <= 0:
+            erros.append(f"{quem}: frota por bandeira com valor inválido")
+        if r["bandeira_detalhada"] is not (nacional is not None):
+            erros.append(f"{quem}: bandeira_detalhada não corresponde à parcela nacional")
+        esperada = bandeira / total if bandeira is not None and total else None
+        if (razao is None) != (esperada is None) or (razao is not None and abs(razao - esperada) > 1e-5):
+            erros.append(f"{quem}: razão difere de bandeira / total")
         if not historica and all(v is None for v in propria):
+            if bandeira is None:
+                erros.append(f"{quem}: linha sem nenhum valor")
             continue
         if None in propria:
             erros.append(f"{quem}: total, parcela ou percentual ausente")

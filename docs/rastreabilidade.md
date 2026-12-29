@@ -21,7 +21,7 @@ Cada fonte termina em SUCESSO, PARCIAL, FALHA ou IGNORADA (fonte desativada, com
 | ENG-09 | Colisão de nomes de coluna | Unicidade global dos nomes finais | `test_eng09_*` | — |
 | Gemini | CSV da ANTAQ montado por concatenação | `csv.reader`/`csv.writer` com `;` | `test_gemini_csv_*` | — |
 | Gemini | `MODO_LOCAL` apagava arquivos tratados | `limpar()` só fora do modo local | `test_gemini_modo_local_*` | — |
-| Gemini | Push na `main` disparava coleta pesada | Coleta só por agendamento e acionamento manual; CI separado (`ci.yml`); views em job leve (`views.yml`) | — (workflows) | — |
+| Gemini | Push na `main` disparava coleta pesada | Coleta só por agendamento e acionamento manual; CI separado (`ci.yml`); views em job leve (`views.yml`, só manual desde PMB-PUBLICACAO-COORDENADA-01; no merge, `site.yml`) | — (workflows) | — |
 | GPT 4.4 | Crisher & Souva: só `.csv` era carregado | Conversão de `.dta`, `.tab`, `.tsv`; versão do conjunto no manifesto | `test_crisher_*` | Diagnóstico 16/12: dois `.dta` baixados e não carregados (antes) |
 | GPT 4.1 | Paginação e respostas vazias do WDI | Rejeição de resposta paginada, de erro ou vazia | `test_wdi_*` (3) | Diagnóstico 16/12: 11 indicadores, sem duplicatas |
 
