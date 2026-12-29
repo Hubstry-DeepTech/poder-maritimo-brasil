@@ -4,7 +4,7 @@
 - Grava JSON e CSV num diretório temporário e valida antes de publicar.
 - Só copia para site/dados/ se todos os conjuntos passarem na validação E o conteúdo
   tiver mudado (hash dos dados): evita exportações duplicadas. Se só as informações das
-  fontes mudarem (licença, por exemplo), regrava apenas o metadados.json.
+  fontes mudarem (licença ou data de coleta, por exemplo), regrava apenas o metadados.json.
 - A cópia local é sequencial, não atômica. A integridade da publicação vem da ordem do
   workflow: o commit em site/dados/ e a implantação no Pages só rodam se todas as
   etapas anteriores (exportação, validação dos hashes, testes) tiverem sucesso.
@@ -38,9 +38,10 @@ CONJUNTOS = {
                        "pais_iso3, ano, tipo_navio_cod", "total_frota OR pais_iso3 = 'BRA'", 200),
     "bandeira_propriedade": ("v_bandeira_vs_propriedade",
                              ["pais_iso3", "pais", "ano", "bandeira_mil_tpb", "propria_mil_tpb",
-                              "propria_bandeira_nacional_mil_tpb", "bandeira_detalhada",
+                              "propria_bandeira_nacional_mil_tpb", "propria_bandeira_estrangeira_mil_tpb",
+                              "propria_bandeira_desconhecida_mil_tpb", "bandeira_detalhada",
                               "razao_bandeira_propriedade", "pct_propria_sob_bandeira_estrangeira"],
-                             "pais_iso3, ano", None, 50),
+                             "pais_iso3, ano", None, 65),
     "poder_naval": ("v_poder_naval",
                     ["pais_iso3", "pais", "ano", "tonelagem_total", "participacao_tonelagem_mundial",
                      "navy_strength", "navios_total", "porta_avioes", "encouracados",
@@ -117,6 +118,49 @@ def validar_conjunto(nome: str, linhas: list[dict]) -> list[str]:
     return erros
 
 
+# Painel 2: combinações país-ano que a fonte já publicou e que nenhuma exportação pode perder.
+# Anos novos entram sem estar aqui; ao fim de cada ano, o limite pode avançar.
+COBERTURA_PAINEL_2 = {(iso, ano) for iso in ("BRA", "GBR", "USA", "JPN", "CHN") for ano in range(2014, 2027)}
+PRECISAO_TPB = 0.01  # a fonte publica 3 casas; folga para o arredondamento das parcelas
+
+
+def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
+    """Confere cobertura e aritmética do conjunto (lista vazia = coerente).
+
+    Painel 2: as 65 combinações históricas têm de existir, sem repetição e com frota por
+    bandeira, total e parcelas preenchidos. Em qualquer ano, as parcelas não são negativas e
+    somam o total, e o percentual é estrangeira / total, entre 0 e 1. Num ano novo, a frota
+    própria pode faltar inteira (a UNCTAD publica as duas tabelas em datas diferentes).
+    """
+    if nome != "bandeira_propriedade":
+        return []
+    chaves = [(r["pais_iso3"], r["ano"]) for r in linhas]
+    erros = [f"{nome}: falta {iso} {ano}" for iso, ano in sorted(COBERTURA_PAINEL_2 - set(chaves))]
+    if len(chaves) != len(set(chaves)):
+        erros.append(f"{nome}: chave (país, ano) duplicada")
+    for r in linhas:
+        quem = f"{nome}: {r['pais_iso3']} {r['ano']}"
+        historica = (r["pais_iso3"], r["ano"]) in COBERTURA_PAINEL_2
+        total = r["propria_mil_tpb"]
+        nacional, estrangeira, desconhecida = partes = [
+            r[f"propria_bandeira_{c}_mil_tpb"] for c in ("nacional", "estrangeira", "desconhecida")]
+        pct = r["pct_propria_sob_bandeira_estrangeira"]
+        propria = [total, *partes, pct]
+        if historica and r["bandeira_mil_tpb"] is None:
+            erros.append(f"{quem}: frota por bandeira ausente")
+        if not historica and all(v is None for v in propria):
+            continue
+        if None in propria:
+            erros.append(f"{quem}: total, parcela ou percentual ausente")
+        elif total <= 0 or nacional < 0 or estrangeira < 0 or desconhecida < -PRECISAO_TPB:
+            erros.append(f"{quem}: total ou parcela com valor inválido")
+        elif abs(sum(partes) - total) > PRECISAO_TPB:
+            erros.append(f"{quem}: parcelas não fecham com o total")
+        elif not 0 <= pct <= 1 or abs(pct - estrangeira / total) > 1e-5:
+            erros.append(f"{quem}: percentual fora de 0 a 1 ou diferente de estrangeira / total")
+    return erros
+
+
 def gravar(dir_: Path, nome: str, linhas: list[dict]) -> dict:
     colunas = CONJUNTOS[nome][1]
     j, c = dir_ / f"{nome}.json", dir_ / f"{nome}.csv"
@@ -135,16 +179,19 @@ def hash_dados(arquivos: dict[str, dict]) -> str:
     return hashlib.sha256(base.encode()).hexdigest()
 
 
-def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
+def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None,
+             coleta_por_fonte: dict[str, str] | None = None) -> bool:
     """Atualiza site/dados se algo mudou. Devolve True se gravou.
 
     - Dados novos: substitui os conjuntos e os metadados.
-    - Dados iguais, informações das fontes novas (licença, nome, aviso): regrava só o
-      metadados.json. Séries, hashes, data e execução da exportação dos dados ficam como estão.
+    - Dados iguais, informações das fontes novas (licença, nome, aviso) ou coleta mais recente:
+      regrava só o metadados.json. Séries, hashes, data e execução da exportação dos dados
+      ficam como estão.
     - Nada mudou: não grava nada.
     """
     meta_atual = DESTINO / "metadados.json"
     novo_hash = hash_dados(arquivos)
+    coletas = {"ultima_coleta": ultima_coleta, "coleta_por_fonte": coleta_por_fonte or {}}
     if meta_atual.exists():
         try:
             atual = json.loads(meta_atual.read_text(encoding="utf-8"))
@@ -152,16 +199,19 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
             atual = {}
         if atual.get("hash_dados") == novo_hash:
             informacoes = {"fontes": FONTES, "antaq": AVISO_ANTAQ}
-            if all(atual.get(k) == v for k, v in informacoes.items()):
-                log.info("dados e fontes inalterados (hash %s): nada a publicar", novo_hash[:12])
+            fontes_iguais = all(atual.get(k) == v for k, v in informacoes.items())
+            if fontes_iguais and all(atual.get(k) == v for k, v in coletas.items()):
+                log.info("dados, fontes e coletas inalterados (hash %s): nada a publicar", novo_hash[:12])
                 return False
-            atual.update(informacoes, fontes_atualizadas_em=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+            atual.update(coletas)
+            if not fontes_iguais:
+                atual.update(informacoes, fontes_atualizadas_em=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
             meta_atual.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding="utf-8")
-            log.info("dados inalterados (hash %s); informações das fontes atualizadas", novo_hash[:12])
+            log.info("dados inalterados (hash %s); informações das fontes ou datas de coleta atualizadas", novo_hash[:12])
             return True
     meta = {
         "atualizado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "ultima_coleta": ultima_coleta,
+        **coletas,
         "run_id": RUN_ID,
         "git_commit": GIT_SHA,
         "hash_dados": novo_hash,
@@ -195,6 +245,8 @@ def validar_publicado() -> list[str]:
             erros.append(f"{nome}: colunas inconsistentes ou inesperadas")
         compat = [{c: r.get(c) for c in esperadas} for r in linhas]
         erros += [e for e in validar_conjunto(nome, compat) if "colunas" not in e]
+        if set(cols) == set(esperadas):
+            erros += validar_coerencia(nome, linhas)
     return erros
 
 
@@ -214,7 +266,7 @@ def main(argv: list[str]) -> int:
         for nome in CONJUNTOS:
             linhas = [{k: normalizar(v) for k, v in dict(r).items()}
                       for r in consultar(bq, sql_conjunto(p, d, nome)).result()]
-            e = validar_conjunto(nome, linhas)
+            e = validar_conjunto(nome, linhas) or validar_coerencia(nome, linhas)
             if e:
                 erros += e
                 continue
@@ -224,9 +276,10 @@ def main(argv: list[str]) -> int:
                 print(f"::error title=exportação rejeitada::{e}")
             print("::warning::site/dados mantido na última publicação válida")
             return 1
-        ultima = list(consultar(bq, f"SELECT MAX(execucao) AS e FROM {tabela_fq(p, d, 'manifesto')} "  # nosec B608
-                                    "WHERE fonte IN ('wdi','unctad','crisher_souva') AND estado = 'SUCESSO'").result())[0]["e"]
-        publicado = publicar(tmp, arquivos, normalizar(ultima))
+        coletas = {r["fonte"]: normalizar(r["e"]) for r in consultar(
+            bq, f"SELECT fonte, MAX(execucao) AS e FROM {tabela_fq(p, d, 'manifesto')} "  # nosec B608
+                "WHERE fonte IN ('wdi','unctad','crisher_souva') AND estado = 'SUCESSO' GROUP BY fonte ORDER BY fonte").result()}
+        publicado = publicar(tmp, arquivos, max(coletas.values(), default=None), coletas)
     print(f"::notice title=exportação::{'publicada' if publicado else 'sem mudanças'}; "
           + "; ".join(f"{k}: {v['linhas']} linhas" for k, v in arquivos.items()))
     return 0

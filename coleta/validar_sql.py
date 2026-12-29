@@ -16,7 +16,9 @@ from executar import fontes_ativas, ler_cabecalho_view
 CRIA = re.compile(r"CREATE\s+OR\s+REPLACE\s+VIEW\s+`[^`]*\.([^`.]+)`\s+AS\s", re.I)
 
 
-def montar_script(cfg: dict) -> tuple[str, list[str], list[str]]:
+def montar_script(cfg: dict, so: set[str] | None = None, final: str | None = None) -> tuple[str, list[str], list[str]]:
+    """Script com as views como tabelas temporárias. `so` restringe as views; `final` troca a
+    contagem de linhas por outra consulta de leitura sobre elas."""
     p, d = cfg["gcp"]["projeto"], cfg["gcp"]["dataset"]
     ativas = fontes_ativas(cfg)
     definidas: list[str] = []
@@ -33,11 +35,15 @@ def montar_script(cfg: dict) -> tuple[str, list[str], list[str]]:
         if not m:
             raise ValueError(f"{arq.name}: CREATE OR REPLACE VIEW não encontrado")
         nome = ident(m.group(1))
+        if so is not None and nome not in so:
+            continue
         corpo = sql[m.end():].strip().rstrip(";")
         for anterior in definidas:
             corpo = corpo.replace(f"`{p}.{d}.{anterior}`", anterior)
         partes.append(f"CREATE TEMP TABLE {nome} AS\n{corpo};")
         definidas.append(nome)
+    if final:
+        return "\n\n".join(partes + [final]), definidas, ignoradas
     contagem = " UNION ALL ".join(f"SELECT '{n}' AS view, COUNT(*) AS linhas FROM {n}" for n in definidas)  # nosec B608
     partes.append(contagem + " ORDER BY view;")
     return "\n\n".join(partes), definidas, ignoradas

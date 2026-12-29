@@ -112,8 +112,8 @@
   }
   function noIntervalo(ano) { const r = intervalo(); return ano >= r.ini && ano <= r.fim; }
 
-  /* Cobertura do detalhamento da bandeira nacional na tabela de propriedade, ano a ano.
-     Um ano detalhado não vale para os demais: a UNCTAD só detalha os 20 maiores registros de cada ano. */
+  /* Anos em que os arquivos publicados trazem a parcela sob bandeira nacional.
+     Um ano preenchido não vale para os demais. */
   function coberturaBandeira(linhas) {
     const com = linhas.filter((l) => l.bandeira_detalhada).map((l) => l.ano);
     const estado = com.length === 0 ? "nenhuma" : com.length === linhas.length ? "completa" : "parcial";
@@ -395,21 +395,28 @@
       { titulo: "Sob a bandeira (mil TPB)", fmt: "num", valor: (l) => l.bandeira_mil_tpb },
       { titulo: "Propriedade efetiva (mil TPB)", fmt: "num", valor: (l) => l.propria_mil_tpb },
       { titulo: "Própria sob bandeira nacional (mil TPB)", fmt: "num", valor: (l) => l.propria_bandeira_nacional_mil_tpb },
+      { titulo: "Própria sob bandeira estrangeira (mil TPB)", fmt: "num", valor: (l) => l.propria_bandeira_estrangeira_mil_tpb },
+      { titulo: "Própria sob bandeira desconhecida (mil TPB)", fmt: "num", valor: (l) => l.propria_bandeira_desconhecida_mil_tpb },
       { titulo: "Razão bandeira / propriedade", fmt: "dec", valor: (l) => l.razao_bandeira_propriedade },
       { titulo: "Frota própria sob bandeira estrangeira (%)", fmt: "pct",
         valor: (l) => (l.pct_propria_sob_bandeira_estrangeira === null ? null : l.pct_propria_sob_bandeira_estrangeira * 100) },
     ], linhas);
     const cob = coberturaBandeira(linhas);
-    const semInferir = "Elas não são inferidas como complemento da razão entre as duas frotas.";
     const avisoCobertura = {
       completa: "",
-      nenhuma: "A tabela de propriedade da UNCTAD não detalha a bandeira " + p.de + " nos anos exibidos; por isso a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). " + semInferir,
-      parcial: "A tabela de propriedade da UNCTAD só detalha a bandeira " + p.de + " em " + cob.anos.join(", ")
-        + ": ela traz apenas os 20 maiores registros de cada ano. Nos demais anos exibidos, a parcela própria sob bandeira nacional e a fração sob bandeira estrangeira ficam ausentes (não são zero). " + semInferir,
+      nenhuma: "Nos anos exibidos, os arquivos publicados não trazem a parcela sob bandeira nacional; ela fica ausente, não é zero. ",
+      parcial: "Os arquivos publicados só trazem a parcela sob bandeira nacional em " + cob.anos.join(", ") + "; nos demais anos exibidos ela fica ausente, não é zero. ",
+    };
+    const TERRITORIO = {
+      GBR: "Na frota própria, a bandeira nacional do Reino Unido inclui Ilha de Man, Guernsey e Jersey; a frota por bandeira conta a Ilha de Man em separado. ",
+      USA: "Na frota própria, a bandeira nacional dos Estados Unidos inclui Porto Rico e Ilhas Virgens Americanas. ",
     };
     $("n-propriedade").textContent = "Fonte: UNCTADstat, Merchant fleet by flag of registration e Fleet ownership by country of beneficial ownership (CC BY 3.0 IGO). "
       + "As duas linhas medem frotas diferentes: a de bandeira pode incluir navios de donos estrangeiros, e a de propriedade inclui navios sob outras bandeiras. A razão entre elas é indicador indireto, não participação. "
       + "Os cortes de tamanho também diferem: 100 GT ou mais na frota por bandeira e 1.000 GT ou mais na frota por propriedade. "
+      + "A porcentagem sob bandeira estrangeira é a parcela estrangeira dividida pelo total; a tonelagem de bandeira desconhecida entra só no total. "
+      + "As parcelas vêm da própria tabela de propriedade; não são inferidas como complemento da razão entre as duas frotas. "
+      + (TERRITORIO[iso] || "")
       + (linhas.length ? avisoCobertura[cob.estado] : "");
   }
 
@@ -548,6 +555,14 @@
     $("filtros-globais").addEventListener("submit", (e) => e.preventDefault());
   }
 
+  /* Data de coleta de cada fonte; vazio em publicações anteriores a esse campo. */
+  function coletaPorFonte(coletas) {
+    const nomes = { wdi: "Banco Mundial", unctad: "UNCTAD", crisher_souva: "Power at Sea" };
+    const partes = Object.keys(nomes).filter((k) => coletas && coletas[k]).map((k) =>
+      nomes[k] + " em " + new Date(coletas[k]).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }));
+    return partes.length ? " Por fonte: " + partes.join("; ") + "." : "";
+  }
+
   function desenhar() {
     painelFrota(); painelPropriedade(); painelNaval(); painelIndicadores();
   }
@@ -571,7 +586,8 @@
       return;
     }
     $("meta-atualizacao").textContent = "Dados exportados em " + dataHora(estado.meta.atualizado_em)
-      + ". Última coleta bem-sucedida: " + dataHora(estado.meta.ultima_coleta) + ".";
+      + ". Última coleta bem-sucedida: " + dataHora(estado.meta.ultima_coleta) + "."
+      + coletaPorFonte(estado.meta.coleta_por_fonte);
     painelMahan();
     painelDownloads();
     desenhar();

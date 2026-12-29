@@ -59,6 +59,7 @@ O job de validação das views usa só tabelas temporárias de sessão. Mesmo as
 | SQL-02 | Hex comparava anos diferentes | Consulta pelo último ano comum a todos os países | — | — |
 | SQL-03 | `WLD` como sexta observação | `nacional = FALSE` na `dim_paises` | — | — |
 | Novo | Brasil não detalhado como bandeira na tabela de propriedade | `v_bandeira_vs_propriedade` cruza as duas tabelas; NULL quando a bandeira não é detalhada | — | Diagnóstico 16/12 (15:24) |
+| PMB-BANDEIRA-PROPRIEDADE-01 | A linha acima estava errada: a tabela traz a bandeira nacional no código `C00001`; 25 de 65 linhas ficaram vazias e a bandeira desconhecida era contada como estrangeira | Códigos `C00001` e `0000u`; desconhecida à parte; percentual = estrangeira / total | `test_bp*` | `coleta/reconciliar_bandeira.py` no CI, contra a Tabela II.5 do Review of Maritime Transport 2026 |
 
 ## Encerramento da engenharia: PMB-M10-CLOSURE-01
 
