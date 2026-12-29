@@ -1,9 +1,14 @@
 {
- "atualizado_em": "2026-12-18T00:11:29+00:00",
+ "atualizado_em": "2026-12-29T14:04:12+00:00",
  "ultima_coleta": "2026-12-16T19:03:38.802247+00:00",
- "run_id": "50189868453-1",
- "git_commit": "2e35ac7c541bf56b30d3d4fb6f3cc886abf6fea5",
- "hash_dados": "5deafdb4a3b53d7b6eed96aacd3daea66e7f8770c3498c1c53c3adb5cb079e95",
+ "coleta_por_fonte": {
+  "crisher_souva": "2026-12-16T19:03:38.802247+00:00",
+  "unctad": "2026-12-16T19:03:38.802247+00:00",
+  "wdi": "2026-12-16T15:52:26.611135+00:00"
+ },
+ "run_id": "52536850491-1",
+ "git_commit": "cc0c173d46534b57fe15069c61905bd39b4ce3c6",
+ "hash_dados": "07e7f3902a6f65d509f8e8137c7c0fc3ed38ccb45a1e86782170177dae072a3a",
  "arquivos": {
   "frota_bandeira": {
    "linhas": 512,
@@ -12,8 +17,8 @@
   },
   "bandeira_propriedade": {
    "linhas": 65,
-   "sha256_json": "0faebc58df964e3ba189f4a7e71444ceac09fbae82085b2c5f413d01613535cf",
-   "sha256_csv": "5081f9976fc943294fda60e7741d5ed9605c0942e0814a326e3307131d0a5f52"
+   "sha256_json": "0524a67849e40fed474eaa74b726746f774c31bab6c097beb03ec1e78f52dff5",
+   "sha256_csv": "5867669f238318d043d912384023b65b05fa5e531211d4b3860db789380d9f43"
   },
   "poder_naval": {
    "linhas": 788,
@@ -22,13 +27,13 @@
   },
   "indicadores": {
    "linhas": 396,
-   "sha256_json": "7b9341ccdb7616dbefb027cffdb8aa4bf89dbce642e93f2c6b0eb1d8e5ded495",
-   "sha256_csv": "8e6dfbe767fee745c45320a359d8e6b0cc3f1f9cddb182da3a2ab616b336b0bb"
+   "sha256_json": "d195a20a071946d6dc35b9a55a4f36fc5687a2e7775c399a991019477b856383",
+   "sha256_csv": "b5c2f40e10d9a84cae7fee49210b64dcb091a7fd0fddf507c6658ba4d704de20"
   },
   "dependencia_fretes": {
    "linhas": 281,
-   "sha256_json": "ec6bdb443ab4183868e2cc56a8943fd44b5e5a0375bbda74cab29f98922f06d7",
-   "sha256_csv": "42f865bbde35575fc2f40bcc8538b03604c3b5ce461076b9324872e50197b6d4"
+   "sha256_json": "07bc2bdb990e037e66007f1f237bde4b5c0c7d60f04cbbae0bae5ff6d0b9b58a",
+   "sha256_csv": "ef4fc6e4f445bf48c8dd2f085134fb1d50b0defff152c5d87ea65350938839be"
   },
   "mahan_cobertura": {
    "linhas": 6,
@@ -63,6 +68,5 @@
    "url_licenca": "https://doi.org/10.7910/DVN/CW50N0"
   }
  },
- "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS.",
- "fontes_atualizadas_em": "2026-12-28T14:16:46+00:00"
+ "antaq": "Fonte bloqueada desde 16/12/2026: servidor de download sem resolução de DNS."
 }
