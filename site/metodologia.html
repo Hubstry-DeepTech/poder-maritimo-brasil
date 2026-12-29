@@ -99,9 +99,12 @@
       <tbody>
         <tr><td>bandeira_mil_tpb</td><td>Frota registrada sob a bandeira do país, de qualquer dono</td><td>mil TPB</td></tr>
         <tr><td>propria_mil_tpb</td><td>Frota de propriedade efetiva do país, sob qualquer bandeira: conta o país onde fica a empresa com a principal responsabilidade comercial pelo navio (definição da UNCTAD)</td><td>mil TPB</td></tr>
-        <tr><td>propria_bandeira_nacional_mil_tpb</td><td>Parte da frota própria registrada sob a bandeira nacional; ausente nos anos em que a UNCTAD não detalha essa bandeira (ela traz os 20 maiores registros de cada ano)</td><td>mil TPB</td></tr>
+        <tr><td>propria_bandeira_nacional_mil_tpb</td><td>Parte da frota própria registrada sob a bandeira nacional (código C00001 da UNCTAD, "National flag")</td><td>mil TPB</td></tr>
+        <tr><td>propria_bandeira_estrangeira_mil_tpb</td><td>Parte da frota própria registrada sob outras bandeiras (código 0000u, "Foreign flag")</td><td>mil TPB</td></tr>
+        <tr><td>propria_bandeira_desconhecida_mil_tpb</td><td>Total menos as parcelas nacional e estrangeira; a UNCTAD não publica código próprio para ela</td><td>mil TPB</td></tr>
+        <tr><td>bandeira_detalhada</td><td>Verdadeiro quando a parcela sob bandeira nacional está disponível</td><td>—</td></tr>
         <tr><td>razao_bandeira_propriedade</td><td>Frota sob bandeira (navios de 100 GT ou mais) dividida pela frota própria (1.000 GT ou mais); indicador indireto, não participação</td><td>razão</td></tr>
-        <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Fração da frota própria registrada sob outras bandeiras; ausente quando a bandeira nacional não é detalhada, e nunca inferida como complemento da razão entre as frotas</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
+        <tr><td>pct_propria_sob_bandeira_estrangeira</td><td>Parcela estrangeira dividida pelo total da frota própria; a tonelagem de bandeira desconhecida entra só no total. Vem da própria tabela de propriedade, nunca inferida como complemento da razão entre as frotas</td><td>fração de 0 a 1 (o painel mostra em %)</td></tr>
       </tbody>
     </table>
     <h3>Poder naval (poder_naval)</h3>
@@ -136,6 +139,9 @@
     <ul>
       <li><strong>Bandeira não é propriedade.</strong> Bandeiras de conveniência separam o registro do controle econômico. Por isso os painéis 1 e 2 tratam as duas frotas separadamente.</li>
       <li><strong>As duas frotas do painel 2 têm cortes diferentes.</strong> A UNCTAD conta navios de 100 GT ou mais por bandeira e de 1.000 GT ou mais por propriedade. A razão entre elas mistura os dois universos. As duas tabelas incluem navios-sonda e unidades flutuantes de produção (FPSO).</li>
+      <li><strong>Bandeira desconhecida e fórmula da porcentagem.</strong> A porcentagem sob bandeira estrangeira divide a parcela estrangeira pelo total, que inclui navios de bandeira desconhecida. Essa conta reproduz os valores da Tabela II.5 do <a href="https://unctad.org/system/files/official-document/rmt2026ch2_en.pdf">Review of Maritime Transport 2026</a> para os cinco países. A nota da mesma tabela descreve outra base, só com navios de bandeira conhecida, que não reproduz os valores publicados.</li>
+      <li><strong>Territórios no painel 2.</strong> Na tabela de propriedade, a bandeira nacional do Reino Unido inclui Ilha de Man, Guernsey e Jersey, e a dos Estados Unidos inclui Porto Rico e Ilhas Virgens Americanas. A tabela de frota por bandeira conta a Ilha de Man em separado. Por isso, para esses dois países, a frota sob bandeira e a parcela nacional da frota própria não cobrem o mesmo território.</li>
+      <li><strong>Correção no painel 2.</strong> Versões do site até dezembro de 2026 deixavam vazia a parcela sob bandeira nacional do Brasil e, em quase todos os anos, a dos Estados Unidos, e somavam a tonelagem de bandeira desconhecida à estrangeira. O erro era do tratamento, não da fonte.</li>
       <li><strong>Embarcações, tonelagem e movimentação são medidas diferentes.</strong> Número de navios, porte bruto, arqueação e carga movimentada não são intercambiáveis.</li>
       <li><strong>Capacidade naval não é Poder Marítimo integral.</strong> A tonelagem não mede prontidão, tecnologia, logística, pessoal nem eficácia estratégica.</li>
       <li><strong>Indicadores indiretos.</strong> O transporte nos serviços inclui todos os modais e não identifica bandeira nem propriedade dos navios. Área e população totais são aproximações grosseiras das condições de Mahan.</li>

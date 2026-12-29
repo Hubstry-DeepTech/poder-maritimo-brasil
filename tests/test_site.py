@@ -511,3 +511,95 @@ def test_cel01_rotulo_do_eixo_quebra_sem_perder_texto():
     texto = "navios acima de 10 mil t (contagem-base, sem anfíbios)"
     linhas = rodar_js(funcao_js("quebrarRotulo") + f"console.log(JSON.stringify(quebrarRotulo({json.dumps(texto)}, 28)))")
     assert " ".join(linhas) == texto and len(linhas) > 1 and max(map(len, linhas)) <= 28
+
+
+# ------------------------------------------------ PMB-BANDEIRA-PROPRIEDADE-01
+
+# Valores de 2026 lidos direto do arquivo oficial US.FleetBeneficialOwners (o mesmo SHA-256 do
+# manifesto): total ('0000'), nacional ('C00001') e estrangeira ('0000u'), em mil TPB.
+FONTE_2026 = {"BRA": (15333.338, 5112.445, 10220.893), "GBR": (61058.864, 7947.718, 52206.683),
+              "USA": (45644.581, 10221.511, 34718.793), "CHN": (377047.235, 138886.654, 233122.821),
+              "JPN": (243174.558, 43181.735, 199985.197)}
+
+
+def linhas_2026(pct=lambda t, n, e: e / t):
+    return [linha("bandeira_propriedade", pais_iso3=iso, ano=2026, propria_mil_tpb=t,
+                  propria_bandeira_nacional_mil_tpb=n, propria_bandeira_estrangeira_mil_tpb=e,
+                  propria_bandeira_desconhecida_mil_tpb=round(t - n - e, 3),
+                  pct_propria_sob_bandeira_estrangeira=round(pct(t, n, e), 6))
+            for iso, (t, n, e) in FONTE_2026.items()]
+
+
+def test_bp01_view_le_os_codigos_oficiais_da_unctad():
+    sql = (RAIZ / "sql/06_bandeira_vs_propriedade.sql").read_text(encoding="utf-8")
+    corpo = sql[sql.index("CREATE OR REPLACE"):]
+    assert set(re.findall(r"flagofregistration = ('\w+'|[\w.]+)", corpo)) == {"'0000'", "'C00001'", "'0000u'"}
+    assert "SAFE_DIVIDE(o.propria_bandeira_estrangeira_mil_tpb, o.propria_mil_tpb)" in corpo
+    assert "1 - SAFE_DIVIDE" not in corpo
+
+
+def test_bp02_percentuais_reproduzem_a_tabela_ii5_e_as_formulas_erradas_nao():
+    import reconciliar_bandeira as rb
+    assert rb.divergencias_oficiais(linhas_2026()) == []
+    assert ex.validar_coerencia("bandeira_propriedade", linhas_2026()) == []
+    # Fórmula antiga (desconhecida contada como estrangeira) e base só de bandeira conhecida.
+    for errada in (lambda t, n, e: 1 - n / t, lambda t, n, e: e / (n + e)):
+        assert len(rb.divergencias_oficiais(linhas_2026(errada))) == 3
+        assert ex.validar_coerencia("bandeira_propriedade", linhas_2026(errada))
+    assert len(rb.divergencias_oficiais([])) == 5
+
+
+def test_bp03_parcela_vazia_ou_que_nao_fecha_impede_a_exportacao():
+    for campo, valor in (("propria_bandeira_nacional_mil_tpb", None), ("propria_bandeira_estrangeira_mil_tpb", 1.0),
+                         ("propria_bandeira_desconhecida_mil_tpb", -5.0)):
+        linhas = linhas_2026()
+        linhas[0][campo] = valor
+        assert ex.validar_coerencia("bandeira_propriedade", linhas), campo
+    # Ano com frota por bandeira já publicada e propriedade ainda não: ausência legítima.
+    assert ex.validar_coerencia("bandeira_propriedade", [linha("bandeira_propriedade", pais_iso3="BRA", ano=2027)]) == []
+    assert "or validar_coerencia(nome, linhas)" in (RAIZ / "coleta/exportar_site.py").read_text(encoding="utf-8")
+
+
+def test_bp04_views_sao_recriadas_antes_da_exportacao():
+    site = (RAIZ / ".github/workflows/site.yml").read_text(encoding="utf-8")
+    assert site.index("executar.py --so-views") < site.index("run: python exportar_site.py") < site.index("deploy-pages")
+    assert "python reconciliar_bandeira.py" in (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+
+
+def test_bp05_textos_nao_atribuem_a_lacuna_a_unctad_e_declaram_territorio():
+    js, met = SCRIPTS["app.js"], PAGINAS["metodologia.html"]
+    for texto in (js, met):
+        assert "20 maiores registros" not in texto and "não detalha a bandeira" not in texto
+        assert "Ilha de Man" in texto and "Porto Rico" in texto and "bandeira desconhecida" in texto
+    for coluna in ex.CONJUNTOS["bandeira_propriedade"][1][3:]:
+        assert f"<td>{coluna}</td>" in met, coluna
+
+
+def test_bp06_nomes_de_paises_em_portugues_no_painel_de_indicadores():
+    sql = (RAIZ / "sql/01_painel_paises.sql").read_text(encoding="utf-8")
+    assert "COALESCE(d.nome, w.pais)" in sql and "LEFT JOIN" in sql
+
+
+def test_bp07_data_de_coleta_por_fonte(tmp_path, monkeypatch):
+    monkeypatch.setattr(ex, "DESTINO", tmp_path / "dados")
+    d = tmp_path / "t"
+    d.mkdir()
+    linhas = [linha("mahan_cobertura", ordem=i, elemento=str(i), situacao="q") for i in range(1, 7)]
+    coletas = {"unctad": "2026-12-16T19:03:38+00:00", "wdi": "2026-12-16T15:52:26+00:00"}
+    ex.publicar(d, {"mahan_cobertura": ex.gravar(d, "mahan_cobertura", linhas)}, max(coletas.values()), coletas)
+    meta = json.loads((tmp_path / "dados" / "metadados.json").read_text(encoding="utf-8"))
+    assert meta["coleta_por_fonte"] == coletas and meta["ultima_coleta"] == coletas["unctad"]
+    saida = rodar_js(funcao_js("coletaPorFonte")
+                     + f"console.log(JSON.stringify([coletaPorFonte({json.dumps(coletas)}), coletaPorFonte(undefined)]))")
+    assert saida == [" Por fonte: Banco Mundial em 16/12/2026; UNCTAD em 16/12/2026.", ""]
+
+
+def test_bp08_reconciliacao_so_le_e_usa_tabelas_temporarias():
+    import validar_sql
+    import yaml
+    cfg = yaml.safe_load(open(RAIZ / "config.yaml", encoding="utf-8"))
+    script, definidas, _ = validar_sql.montar_script(
+        cfg, so={"dim_paises", "v_frota_bandeira", "v_bandeira_vs_propriedade"}, final="SELECT 1;")
+    assert definidas == ["dim_paises", "v_frota_bandeira", "v_bandeira_vs_propriedade"]
+    assert script.endswith("SELECT 1;") and "COUNT(*) AS linhas" not in script
+    assert not re.search(r"CREATE (?!TEMP TABLE)|INSERT|DELETE|DROP|MERGE", script)

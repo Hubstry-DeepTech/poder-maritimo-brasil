@@ -38,7 +38,8 @@ CONJUNTOS = {
                        "pais_iso3, ano, tipo_navio_cod", "total_frota OR pais_iso3 = 'BRA'", 200),
     "bandeira_propriedade": ("v_bandeira_vs_propriedade",
                              ["pais_iso3", "pais", "ano", "bandeira_mil_tpb", "propria_mil_tpb",
-                              "propria_bandeira_nacional_mil_tpb", "bandeira_detalhada",
+                              "propria_bandeira_nacional_mil_tpb", "propria_bandeira_estrangeira_mil_tpb",
+                              "propria_bandeira_desconhecida_mil_tpb", "bandeira_detalhada",
                               "razao_bandeira_propriedade", "pct_propria_sob_bandeira_estrangeira"],
                              "pais_iso3, ano", None, 50),
     "poder_naval": ("v_poder_naval",
@@ -117,6 +118,31 @@ def validar_conjunto(nome: str, linhas: list[dict]) -> list[str]:
     return erros
 
 
+def validar_coerencia(nome: str, linhas: list[dict]) -> list[str]:
+    """Confere a aritmética do conjunto contra as parcelas da própria fonte (vazia = coerente).
+
+    Painel 2: onde há frota própria, as parcelas nacional e estrangeira têm de existir, as três
+    parcelas somam o total, a desconhecida não é negativa e o percentual é estrangeira / total.
+    """
+    if nome != "bandeira_propriedade":
+        return []
+    erros = []
+    for r in linhas:
+        total = r["propria_mil_tpb"]
+        if total is None:
+            continue
+        partes = [r[f"propria_bandeira_{c}_mil_tpb"] for c in ("nacional", "estrangeira", "desconhecida")]
+        pct = r["pct_propria_sob_bandeira_estrangeira"]
+        quem = f"{nome}: {r['pais_iso3']} {r['ano']}"
+        if None in partes or pct is None:
+            erros.append(f"{quem} sem parcela nacional, estrangeira ou percentual")
+        elif abs(sum(partes) - total) > 0.01 or partes[2] < -0.01:
+            erros.append(f"{quem}: parcelas não fecham com o total")
+        elif total and abs(pct - partes[1] / total) > 1e-5:
+            erros.append(f"{quem}: percentual difere de estrangeira / total")
+    return erros
+
+
 def gravar(dir_: Path, nome: str, linhas: list[dict]) -> dict:
     colunas = CONJUNTOS[nome][1]
     j, c = dir_ / f"{nome}.json", dir_ / f"{nome}.csv"
@@ -135,7 +161,8 @@ def hash_dados(arquivos: dict[str, dict]) -> str:
     return hashlib.sha256(base.encode()).hexdigest()
 
 
-def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
+def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None,
+             coleta_por_fonte: dict[str, str] | None = None) -> bool:
     """Atualiza site/dados se algo mudou. Devolve True se gravou.
 
     - Dados novos: substitui os conjuntos e os metadados.
@@ -162,6 +189,7 @@ def publicar(tmp: Path, arquivos: dict, ultima_coleta: str | None) -> bool:
     meta = {
         "atualizado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "ultima_coleta": ultima_coleta,
+        "coleta_por_fonte": coleta_por_fonte or {},
         "run_id": RUN_ID,
         "git_commit": GIT_SHA,
         "hash_dados": novo_hash,
@@ -195,6 +223,8 @@ def validar_publicado() -> list[str]:
             erros.append(f"{nome}: colunas inconsistentes ou inesperadas")
         compat = [{c: r.get(c) for c in esperadas} for r in linhas]
         erros += [e for e in validar_conjunto(nome, compat) if "colunas" not in e]
+        if set(cols) == set(esperadas):
+            erros += validar_coerencia(nome, linhas)
     return erros
 
 
@@ -214,7 +244,7 @@ def main(argv: list[str]) -> int:
         for nome in CONJUNTOS:
             linhas = [{k: normalizar(v) for k, v in dict(r).items()}
                       for r in consultar(bq, sql_conjunto(p, d, nome)).result()]
-            e = validar_conjunto(nome, linhas)
+            e = validar_conjunto(nome, linhas) or validar_coerencia(nome, linhas)
             if e:
                 erros += e
                 continue
@@ -224,9 +254,10 @@ def main(argv: list[str]) -> int:
                 print(f"::error title=exportação rejeitada::{e}")
             print("::warning::site/dados mantido na última publicação válida")
             return 1
-        ultima = list(consultar(bq, f"SELECT MAX(execucao) AS e FROM {tabela_fq(p, d, 'manifesto')} "  # nosec B608
-                                    "WHERE fonte IN ('wdi','unctad','crisher_souva') AND estado = 'SUCESSO'").result())[0]["e"]
-        publicado = publicar(tmp, arquivos, normalizar(ultima))
+        coletas = {r["fonte"]: normalizar(r["e"]) for r in consultar(
+            bq, f"SELECT fonte, MAX(execucao) AS e FROM {tabela_fq(p, d, 'manifesto')} "  # nosec B608
+                "WHERE fonte IN ('wdi','unctad','crisher_souva') AND estado = 'SUCESSO' GROUP BY fonte ORDER BY fonte").result()}
+        publicado = publicar(tmp, arquivos, max(coletas.values(), default=None), coletas)
     print(f"::notice title=exportação::{'publicada' if publicado else 'sem mudanças'}; "
           + "; ".join(f"{k}: {v['linhas']} linhas" for k, v in arquivos.items()))
     return 0

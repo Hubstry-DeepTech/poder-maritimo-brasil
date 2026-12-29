@@ -72,3 +72,8 @@ jobs:
         run: |
           python validar_sql.py | tee -a "$GITHUB_STEP_SUMMARY"
           exit ${PIPESTATUS[0]}
+      - name: Reconciliar o painel 2 com a fonte primária (somente leitura)
+        working-directory: coleta
+        run: |
+          python reconciliar_bandeira.py | tee -a "$GITHUB_STEP_SUMMARY"
+          exit ${PIPESTATUS[0]}

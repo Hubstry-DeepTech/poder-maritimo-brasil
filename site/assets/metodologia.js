@@ -22,6 +22,13 @@
     return Number.isNaN(d.getTime()) ? String(iso)
       : d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "long", timeStyle: "short" }) + " (horário de Brasília)";
   }
+  /* Data de coleta de cada fonte; vazio em publicações anteriores a esse campo. */
+  function coletaPorFonte(coletas) {
+    const nomes = { wdi: "Banco Mundial", unctad: "UNCTAD", crisher_souva: "Power at Sea" };
+    const partes = Object.keys(nomes).filter((k) => coletas && coletas[k]).map((k) =>
+      nomes[k] + " em " + new Date(coletas[k]).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }));
+    return partes.length ? " Por fonte: " + partes.join("; ") + "." : "";
+  }
   /* Um ano conta como coberto se a linha tiver ao menos um valor numérico. */
   function temValor(l) {
     return Object.entries(l).some(([k, v]) => typeof v === "number" && k !== "ano" && k !== "cow" && k !== "ordem");
@@ -30,7 +37,8 @@
     try {
       const meta = await (await fetch("dados/metadados.json", { cache: "no-cache" })).json();
       $("meta-atualizacao").textContent = "Dados exportados em " + dataHora(meta.atualizado_em)
-        + ". Última coleta bem-sucedida: " + dataHora(meta.ultima_coleta) + ".";
+        + ". Última coleta bem-sucedida: " + dataHora(meta.ultima_coleta) + "."
+        + coletaPorFonte(meta.coleta_por_fonte);
       const t = el("table");
       const cab = el("tr");
       ["Conjunto", "País", "Primeiro ano", "Último ano", "Anos com dado"].forEach((c) => cab.appendChild(el("th", c, { scope: "col" })));

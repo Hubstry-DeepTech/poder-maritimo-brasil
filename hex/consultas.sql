@@ -3,10 +3,11 @@
 -- é referência, não observação nacional.
 
 -- 1. Brasil x comparação: bandeira x propriedade efetiva (2014 em diante)
---    pct_propria_sob_bandeira_estrangeira fica NULL quando a fonte não detalha a
---    bandeira do país (caso do Brasil): ausência de dado, não zero.
+--    pct_propria_sob_bandeira_estrangeira = estrangeira / total; a tonelagem de bandeira
+--    desconhecida fica à parte e entra só no total.
 SELECT pais, ano, bandeira_mil_tpb, propria_mil_tpb, razao_bandeira_propriedade,
-       pct_propria_sob_bandeira_estrangeira, bandeira_detalhada
+       propria_bandeira_nacional_mil_tpb, propria_bandeira_estrangeira_mil_tpb,
+       propria_bandeira_desconhecida_mil_tpb, pct_propria_sob_bandeira_estrangeira
 FROM `innate-gizmo-464917-m6.poder_maritimo.v_bandeira_vs_propriedade`
 ORDER BY pais, ano;
 
