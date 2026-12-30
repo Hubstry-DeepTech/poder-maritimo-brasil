@@ -54,7 +54,7 @@ grpcio-status==1.86.1
     # via google-api-core
 idna==3.22
     # via requests
-inflate64==1.0.4
+inflate64==1.1.1
     # via py7zr
 iniconfig==2.3.1
     # via pytest
