@@ -112,7 +112,7 @@ requests==2.34.2
     #   google-api-core
     #   google-cloud-bigquery
     #   google-cloud-storage
-texttable==1.7.5
+texttable==1.7.6
     # via py7zr
 typing-extensions==4.16.0
     # via
